@@ -1,4 +1,4 @@
-﻿/*
+/*
 THE COMPUTER CODE CONTAINED HEREIN IS THE SOLE PROPERTY OF REVIVAL
 PRODUCTIONS, LLC ("REVIVAL").  REVIVAL, IN DISTRIBUTING THE CODE TO
 END-USERS, AND SUBJECT TO ALL OF THE TERMS AND CONDITIONS HEREIN, GRANTS A
@@ -12,6 +12,7 @@ COPYRIGHT 2015-2020 REVIVAL PRODUCTIONS, LLC.  ALL RIGHTS RESERVED.
 */
 
 using System;
+using System.IO;
 using System.Collections.Generic;
 using System.Linq;
 using Overload;
@@ -68,11 +69,524 @@ namespace OverloadLevelExport
 		Dictionary<UnityEngine.Object, Guid> m_assetObjectToAssetDatabaseFileGuid = new Dictionary<UnityEngine.Object, Guid>();
 		Dictionary<object, Guid> m_assetObjectToAssetGuid = new Dictionary<object, Guid>();
 		Dictionary<UnityEngine.Material, Guid> m_assetMaterials = new Dictionary<UnityEngine.Material, Guid>();
+		Dictionary<string, Guid> m_customMaterialLookupNameToGuid = new Dictionary<string, Guid>(StringComparer.OrdinalIgnoreCase);
+		Dictionary<string, string> m_customToStockEmissiveMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		Dictionary<string, string> m_customToStockOpaqueMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		HashSet<string> m_usedStockMaterials = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		Guid m_flatNormalTexGuid = Guid.Empty;
+		Guid m_blackTexGuid = Guid.Empty;
+		Guid m_whiteTexGuid = Guid.Empty;
+		Dictionary<int, Guid> m_metallicGlossTexGuids = new Dictionary<int, Guid>();
+
+		static readonly string[] s_stockEmissiveMaterials = new string[] {
+			"ind_metal_panel_01b",
+			"ind_metal_panel_01d",
+			"ind_metal_panel_01e",
+			"ind_metal_trim_01a",
+			"ind_metal_wall_01b",
+			"cc_floor_01a",
+			"cc_floor_01b",
+			"cc_wall_04a",
+			"matcen_wall_01a",
+			"alien_ceiling_12b",
+			"alien_walls_02a",
+			"alien_walls_02c",
+			"om_signs_01a",
+			"om_signs_01b",
+			"om_signs_01c",
+			"om_signs_01e",
+			"om_signs_ambient_01a",
+			"om_signs_ambient_02a",
+			"om_decal_sign_security_01a",
+			"tn_sign_decals_01a",
+			"tn_sign_decals_01b",
+			"tn_sign_decals_01c",
+			"tn_lights05-08_2a",
+			"tn_lights05-08_2b",
+			"tn_lights05-08_2c",
+			"tn_lights05-08_2d",
+			"tn_lights05-08_2e",
+			"tn_lights05-08_2f",
+			"om_decals_02a",
+			"om_decals_02b-yellow",
+			"om_decals_02c-cyan",
+			"om_decals_02d-white",
+			"tn_decals_02a",
+			"tn_decals_03a",
+			"tn_decals_04a",
+			"utility_boxes_01a",
+			"utility_boxes_01a_f",
+			"utility_boxes_02a",
+			"om_pipe_large_01a",
+			"om_pipe_large_cap_01a",
+			"tn_pipe_large_01a",
+			"tn_pipe_large_01a_f",
+			"tn_pipe_large_cap_01a",
+			"tn_pipe_large_cap_01a_f",
+			"cc_props_01a",
+			"matcen_decals_01a",
+			"titan_temple_cap01a",
+			"titan_temple_cap01b",
+			"titan_temple_panel01ce",
+			"alien_decals_01a",
+			"alien_decals_02a",
+			"alien_decals_02b",
+			"alien_decals_03e",
+			"alien_decals_03g",
+			"alien_decals_03j",
+			"ec_light_decal_01a",
+			"mat_foundryDecalLights01",
+			"mat_foundryDecalLights01Y",
+			"om_cavelightA_1",
+			"tn_cavelightA_1",
+			"tn_cavelightA_1_f",
+			"mat_powerCoreA_Switch_01a",
+		};
+
+		static readonly string[] s_stockOpaqueMaterials = new string[] {
+			"alien_ceiling_01a",
+			"alien_ceiling_02a",
+			"alien_ceiling_02b",
+			"alien_ceiling_02c",
+			"alien_ceiling_02d",
+			"alien_ceiling_02e",
+			"alien_ceiling_02f",
+			"alien_ceiling_03a",
+			"alien_ceiling_03b",
+			"alien_ceiling_03c",
+			"alien_ceiling_03d",
+			"alien_ceiling_04a",
+			"alien_ceiling_04b",
+			"alien_ceiling_05a",
+			"alien_ceiling_05b",
+			"alien_ceiling_06a",
+			"alien_ceiling_06b",
+			"alien_ceiling_06c",
+			"alien_ceiling_06d",
+			"alien_ceiling_07a",
+			"alien_ceiling_07b",
+			"alien_ceiling_07c",
+			"alien_ceiling_07d",
+			"alien_ceiling_08a",
+			"alien_ceiling_08b",
+			"alien_ceiling_08c",
+			"alien_ceiling_08d",
+			"alien_ceiling_09a",
+			"alien_ceiling_10a",
+			"alien_ceiling_10b",
+			"alien_ceiling_10c",
+			"alien_ceiling_10d",
+			"alien_ceiling_11a",
+			"alien_ceiling_12a",
+			"alien_ceiling_13a",
+			"alien_ceiling_13b",
+			"alien_ceiling_13c",
+			"alien_ceiling_13d",
+			"alien_decals_03d",
+			"alien_decals_03h",
+			"alien_decals_03i",
+			"alien_floor_01a",
+			"alien_floor_01b",
+			"alien_floor_02a",
+			"alien_floor_02b",
+			"alien_floor_02c",
+			"alien_floor_03a",
+			"alien_floor_06b",
+			"alien_floor_07c",
+			"alien_floor_07d",
+			"alien_floor_08b",
+			"alien_floor_08c",
+			"alien_floor_09a",
+			"alien_floor_09b",
+			"alien_floor_09c",
+			"alien_floor_09d",
+			"alien_floor_10a",
+			"alien_floor_10b",
+			"alien_floor_12a",
+			"alien_floor_12b",
+			"alien_wall_10a",
+			"alien_wall_14a",
+			"alien_wall_14b",
+			"alien_wall_14c",
+			"alien_walls_09e",
+			"alien_walls_09f",
+			"alien_walls_09g",
+			"foundry_decalset01-A",
+			"foundry_decalset01-C",
+			"foundry_decalset01-D",
+			"ind_foundry_ceramic_02",
+			"ind_metal_panel_01f",
+			"ind_metal_panel_01l",
+			"ind_metal_panel_01m",
+			"ind_metal_panel_01n",
+			"ind_metal_panel_01p",
+			"mat_FoundryCeramic01b",
+			"mat_FoundryConcrete01b",
+			"mat_FoundryConcrete02",
+			"mat_FoundryFloor05",
+			"mat_FoundryFloor_03b",
+			"mat_foundryDuct01",
+			"mat_foundryPipes01",
+			"mat_foundry_Girders01",
+			"mat_foundry_fan01",
+			"warningsign_01",
+			"alien_walls_01b",
+			"alien_walls_01c",
+			"alien_walls_02b",
+			"alien_walls_03b",
+			"alien_walls_08a",
+			"alien_walls_09a",
+			"alien_walls_09b",
+			"alien_walls_09c",
+			"alien_walls_09d",
+			"cc_ceiling_01a",
+			"cc_ceiling_01b",
+			"cc_ceiling_01c",
+			"cc_ceiling_01d",
+			"cc_floor_01c",
+			"cc_floor_02a",
+			"cc_floor_02b",
+			"cc_wall_01a",
+			"cc_wall_02a",
+			"cc_wall_03b",
+			"cc_wall_03c",
+			"cc_wall_03d",
+			"cc_wall_03e",
+			"cc_wall_03f",
+			"cc_wall_05a",
+			"cc_wall_06a",
+			"ec_wall_01a",
+			"ec_wall_01b",
+			"ec_wall_01c",
+			"ec_wall_01d",
+			"ec_wall_02a",
+			"ec_wall_03a",
+			"ec_wall_05a",
+			"ec_wall_05b",
+			"ind_metal_ceiling_01a",
+			"ind_metal_ceiling_01b",
+			"ind_metal_ceiling_01c",
+			"ind_metal_ceiling_01d",
+			"ind_metal_ceiling_01e",
+			"ind_metal_ceiling_01f",
+			"ind_metal_ceiling_01g",
+			"ind_metal_ceiling_01h",
+			"ind_metal_ceiling_01i",
+			"ind_metal_ceiling_01j",
+			"ind_metal_ceiling_05a",
+			"ind_metal_ceiling_06a",
+			"ind_metal_ceiling_06b",
+			"ind_metal_ceiling_07a",
+			"ind_metal_ceiling_08a",
+			"ind_metal_ceiling_09a",
+			"ind_metal_ceiling_10a",
+			"ind_metal_decals_01a",
+			"ind_metal_decals_01b",
+			"ind_metal_decals_02b",
+			"ind_metal_decals_03a",
+			"ind_metal_panel_01a",
+			"ind_metal_panel_01c",
+			"ind_metal_panel_01h",
+			"ind_metal_panel_01i",
+			"ind_metal_panel_01j",
+			"ind_metal_panel_01k",
+			"ind_metal_panel_01o",
+			"ind_metal_panel_01q",
+			"ind_metal_panel_01r",
+			"ind_metal_wall_01a",
+			"ind_metal_wall_01c",
+			"ind_metal_wall_01d",
+			"ind_metal_wall_01e",
+			"ind_metal_wall_01f",
+			"ind_metal_wall_01g",
+			"ind_metal_wall_01h",
+			"ind_metal_wall_03a",
+			"ind_metal_wall_03b",
+			"ind_metal_wall_03c",
+			"ind_metal_wall_03d",
+			"ind_metal_wall_03e",
+			"ind_metal_wall_03f",
+			"ind_metal_wall_03g",
+			"ind_metal_wall_03h",
+			"ind_metal_wall_03i",
+			"ind_metal_wall_03j",
+			"ind_metal_wall_03k",
+			"ind_metal_wall_03l",
+			"ind_metal_wall_03m",
+			"ind_metal_wall_03n",
+			"ind_metal_wall_03o",
+			"ind_metal_wall_05a",
+			"ind_metal_wall_06a",
+			"ind_metal_wall_07a",
+			"ind_metal_wall_08a",
+			"ind_metal_wall_09a",
+			"ind_metal_wall_10a",
+			"ind_metal_wall_11a",
+			"ind_metal_wall_12a",
+			"ind_metal_wall_12b",
+			"ind_metal_wall_12c",
+			"ind_metal_wall_12d",
+			"ind_metal_wall_13a",
+			"ind_metal_wall_13b",
+			"ind_metal_wall_13c",
+			"ind_metal_wall_13d",
+			"ind_metal_wall_14a",
+			"ind_metal_wall_15a",
+			"ind_metal_wall_16a",
+			"ind_pipe_02a",
+			"ind_stone_floor_01a",
+			"ind_stone_floor_01b",
+			"ind_stone_floor_01c",
+			"ind_stone_floor_05a",
+			"ind_stone_floor_06a",
+			"ind_stone_floor_07a",
+			"ind_stone_floor_08a",
+			"ind_stone_floor_09a",
+			"ind_stone_floor_10a",
+			"mat_FoundryCeramic01",
+			"mat_FoundryCeramic02",
+			"mat_FoundryWall_07b",
+			"mat_foundryDecalSet01",
+			"metalbeam_01",
+			"metalbeam_01a",
+			"om_ceiling_01a",
+			"om_ceiling_02a",
+			"om_ceiling_03a",
+			"om_ceiling_03b",
+			"om_ceiling_03c",
+			"om_ceiling_03d",
+			"om_ceiling_03e",
+			"om_ceiling_04a",
+			"om_ceiling_05a",
+			"om_ceiling_06a",
+			"om_ceiling_07a",
+			"om_decals_01a",
+			"om_decals_03a",
+			"om_floor_01a",
+			"om_floor_02b",
+			"om_floor_03a",
+			"om_floor_03b",
+			"om_floor_03c",
+			"om_floor_03d",
+			"om_floor_04a",
+			"om_floor_05a",
+			"om_floor_06a",
+			"om_floor_06b",
+			"om_floor_06c",
+			"om_floor_06d",
+			"om_floor_06e",
+			"om_floor_06i",
+			"om_floor_06j",
+			"om_floor_06l",
+			"om_floor_06m",
+			"om_gas_storage_tank_01a",
+			"om_pillar_01a",
+			"om_wall_01a",
+			"om_wall_01b",
+			"om_wall_03b",
+			"om_wall_03c",
+			"om_wall_04a",
+			"om_wall_05a",
+			"om_wall_06a",
+			"om_wall_07a",
+			"om_wall_08a",
+			"om_wall_09a",
+			"om_wall_10a",
+			"om_wall_11a",
+			"om_wall_12a",
+			"om_wall_14c",
+			"om_wall_14d",
+			"om_wall_15b",
+			"om_wall_17a",
+			"om_wall_17b",
+			"om_wall_18a",
+			"om_wall_18b",
+			"om_wall_18c",
+			"om_wall_19a",
+			"om_wall_19b",
+			"om_wall_20a",
+			"om_wall_20b",
+			"om_wall_30a",
+			"om_wall_31a",
+			"om_wall_32a",
+			"om_wall_33a",
+			"om_wall_34a",
+			"om_wall_35a",
+			"om_wall_36a",
+			"om_wall_37a",
+			"om_wall_38a",
+			"om_wall_39a",
+			"om_wall_40a",
+			"om_wall_41a",
+			"om_wall_42a",
+			"om_wall_42b",
+			"stripewarning_01",
+			"titan_temple_cap02a",
+			"titan_temple_panel01ab",
+			"tn_decals_01a",
+			"tn_decals_01b",
+			"tn_gas_storage_tank_01a",
+			"tn_gas_storage_tank_01a_f",
+			"tn_lights05-08_1",
+		};
+
 		List<UnityEngine.Object> m_assetsToSerializeOnSave = new List<UnityEngine.Object>();
 		OverloadLevelConvertSerializer m_serializer;
 		PhysicsScene m_physics = null;
 
 		public static SceneBroker ActiveSceneBrokerInstance = null;
+		public static string CustomTexturesDir = null;
+
+		public class TextureMetadataEntry
+		{
+			public bool is_metal;
+			public bool is_marble;
+			public bool is_light;
+			public bool is_glass;
+			// Sky (D3 TSKY dome / satellites / stars, texture_metadata.json "is_sky" / "is_sky_dome"): a sky is self-illuminating by definition -- it bypasses the glowing-surface gate below. is_sky_dome marks the dome texture only (it stays opaque; satellite/star discs get alpha blending).
+			public bool is_sky;
+			public bool is_sky_dome;
+			// Optional stock-material override (texture_metadata.json "stockMaterial"): when set, RegisterMaterialIfNeeded uses this stock material instead of positional allocation.
+			public string stockMaterial;
+			public float[] color;
+		}
+
+		private Dictionary<string, TextureMetadataEntry> m_textureMetadata = null;
+
+		// FIX-03 (Dec 3, 2026 -- wash-out fix): per-room / proportional
+		// emission from the converter's lightmap fit (room_emission.json,
+		// written by lightmap_fit.py next to the fit cache and copied
+		// into LevelTextures/ by d3_build.apply_emission_variants).
+		// See washout-fix-03-contract-2026-12-03.md for the schema.
+		//   m_roomEmission: admitted texture name -> emission_scale
+		//     (0..1; editor multiplier becomes baseMult * scale, so the
+		//     effective emission is clamp(L(T), 0, 0.42)).
+		//   m_roomEmissionKnown: every texture the fit measured
+		//     (admitted or not). A measured-but-not-admitted texture is
+		//     a false mat (borrowed light, not self-lit): scale 0, so
+		//     the editor writes no emission for exactly what the fit
+		//     subtracted nothing for (lights + emission = D3, no double
+		//     lighting). A texture the fit never measured keeps today's
+		//     flat behaviour (scale 1.0).
+		//   m_roomEmissionVariants: dim-variant name
+		//     "<tex>__dim<room>" -> its per-room emission_scale.
+		// No sidecar file (or an unreadable / wrong-version one) leaves
+		// all three empty and GetEmissionScale returns 1.0 everywhere:
+		// byte-identical behaviour to before FIX-03.
+		private Dictionary<string, float> m_roomEmission = null;
+		private HashSet<string> m_roomEmissionKnown = null;
+		private Dictionary<string, float> m_roomEmissionVariants = null;
+
+		private void EnsureRoomEmissionLoaded()
+		{
+			if (m_roomEmission != null) return;
+			m_roomEmission = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+			m_roomEmissionKnown = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+			m_roomEmissionVariants = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
+
+			if (string.IsNullOrEmpty(CustomTexturesDir)) return;
+
+			string sidecarPath = Path.Combine(CustomTexturesDir, "room_emission.json");
+			if (!File.Exists(sidecarPath)) return;
+
+			try {
+				string jsonText = File.ReadAllText(sidecarPath);
+				var obj = Newtonsoft.Json.Linq.JObject.Parse(jsonText);
+				int version = (int?)obj["version"] ?? 0;
+				if (version != 1) {
+					Console.WriteLine($"[RoomEmission] Ignoring {sidecarPath}: unsupported version {version} (want 1)");
+					return;
+				}
+				var textures = obj["textures"] as Newtonsoft.Json.Linq.JObject;
+				if (textures != null) {
+					foreach (var prop in textures.Properties()) {
+						var item = prop.Value as Newtonsoft.Json.Linq.JObject;
+						if (item == null) continue;
+						m_roomEmissionKnown.Add(prop.Name);
+						if ((bool?)item["admitted"] ?? false) {
+							float scale = (float?)item["emission_scale"] ?? 0.0f;
+							m_roomEmission[prop.Name] = Math.Max(0.0f, Math.Min(1.0f, scale));
+						}
+					}
+				}
+				var variants = obj["variants"] as Newtonsoft.Json.Linq.JObject;
+				if (variants != null) {
+					foreach (var prop in variants.Properties()) {
+						var item = prop.Value as Newtonsoft.Json.Linq.JObject;
+						if (item == null) continue;
+						float scale = (float?)item["emission_scale"] ?? 0.0f;
+						m_roomEmissionVariants[prop.Name] = Math.Max(0.0f, Math.Min(1.0f, scale));
+					}
+				}
+				Console.WriteLine($"[RoomEmission] Loaded {m_roomEmission.Count} admitted textures, {m_roomEmissionVariants.Count} dim variants from {sidecarPath}");
+			} catch (Exception ex) {
+				Console.WriteLine($"[RoomEmission ERROR] Failed to load {sidecarPath}: {ex.Message}");
+			}
+		}
+
+		// FIX-03: emission scale for a material name (matName, falling
+		// back to lowerName, mirroring the metadata lookup): dim variant
+		// -> its per-room scale; admitted texture -> its level scale;
+		// measured-but-not-admitted texture -> 0 (no emission, matching
+		// the fit's zero subtraction); unmeasured texture -> 1.0 (flat
+		// pre-FIX-03 behaviour).
+		private float GetEmissionScale(string matName, string lowerName)
+		{
+			if (m_roomEmission == null) EnsureRoomEmissionLoaded();
+			if (m_roomEmissionVariants != null) {
+				if (m_roomEmissionVariants.TryGetValue(matName, out float vs)) return vs;
+				if (m_roomEmissionVariants.TryGetValue(lowerName, out vs)) return vs;
+			}
+			if (m_roomEmission != null) {
+				if (m_roomEmission.TryGetValue(matName, out float s)) return s;
+				if (m_roomEmission.TryGetValue(lowerName, out s)) return s;
+			}
+			if (m_roomEmissionKnown != null) {
+				if (m_roomEmissionKnown.Contains(matName)) return 0.0f;
+				if (m_roomEmissionKnown.Contains(lowerName)) return 0.0f;
+			}
+			return 1.0f;
+		}
+
+		private void EnsureTextureMetadataLoaded()
+		{
+			if (m_textureMetadata != null) return;
+			m_textureMetadata = new Dictionary<string, TextureMetadataEntry>(StringComparer.OrdinalIgnoreCase);
+
+			if (string.IsNullOrEmpty(CustomTexturesDir)) return;
+
+			string metaPath = Path.Combine(CustomTexturesDir, "texture_metadata.json");
+			if (!File.Exists(metaPath)) return;
+
+			try {
+				string jsonText = File.ReadAllText(metaPath);
+				var obj = Newtonsoft.Json.Linq.JObject.Parse(jsonText);
+				foreach (var prop in obj.Properties()) {
+					var item = prop.Value as Newtonsoft.Json.Linq.JObject;
+					if (item == null) continue;
+					var meta = new TextureMetadataEntry();
+					meta.is_metal = (bool?)item["is_metal"] ?? false;
+					meta.is_marble = (bool?)item["is_marble"] ?? false;
+					meta.is_light = (bool?)item["is_light"] ?? false;
+					meta.is_glass = (bool?)item["is_glass"] ?? false;
+					meta.is_sky = (bool?)item["is_sky"] ?? false;
+					meta.is_sky_dome = (bool?)item["is_sky_dome"] ?? false;
+					meta.stockMaterial = (string)item["stockMaterial"];
+					var colArr = item["color"] as Newtonsoft.Json.Linq.JArray;
+					if (colArr != null && colArr.Count >= 3) {
+						meta.color = new float[] {
+							(float)colArr[0],
+							(float)colArr[1],
+							(float)colArr[2]
+						};
+					}
+					m_textureMetadata[prop.Name] = meta;
+				}
+				Console.WriteLine($"[TextureMeta] Loaded {m_textureMetadata.Count} texture metadata entries from {metaPath}");
+			} catch (Exception ex) {
+				Console.WriteLine($"[TextureMeta ERROR] Failed to load {metaPath}: {ex.Message}");
+			}
+		}
 
 		public SceneBroker(OverloadLevelConvertSerializer serializer, LevelType levelType)
 		{
@@ -81,6 +595,17 @@ namespace OverloadLevelExport
 
 			System.Diagnostics.Debug.Assert(serializer.IsWriting);
 			m_serializer = serializer;
+
+			m_assetMaterials.Clear();
+			m_customMaterialLookupNameToGuid.Clear();
+			m_customToStockEmissiveMap.Clear();
+			m_customToStockOpaqueMap.Clear();
+			m_usedStockMaterials.Clear();
+			m_metallicGlossTexGuids.Clear();
+			m_flatNormalTexGuid = Guid.Empty;
+			m_blackTexGuid = Guid.Empty;
+			m_whiteTexGuid = Guid.Empty;
+			m_textureMetadata = null;
 		}
 
 		public LevelType LevelExportType
@@ -380,6 +905,125 @@ namespace OverloadLevelExport
 			return uid;
 		}
 
+		private void EnsureHelperTexturesCreated()
+		{
+			if (m_flatNormalTexGuid == Guid.Empty) {
+				m_flatNormalTexGuid = Guid.NewGuid();
+				var flatNormTex = new UnityEngine.Texture2D(2, 2, UnityEngine.TextureFormat.ARGB32, false);
+				flatNormTex.filterMode = UnityEngine.FilterMode.Point;
+				flatNormTex.name = "__d3_flat_normal";
+				// RGBA(128, 128, 255, 128) unpacks to (0, 0, 1) in both standard RGB normal unpacking AND Unity DXT5nm (wy * 2 - 1) unpacking
+				var normPixels = new UnityEngine.Color32[4];
+				for (int i = 0; i < 4; i++) {
+					normPixels[i] = new UnityEngine.Color32(128, 128, 255, 128);
+				}
+				flatNormTex.SetPixels32(normPixels);
+				new CmdCreateTexture2D(m_flatNormalTexGuid, flatNormTex).Serialize(m_serializer);
+			}
+
+			if (m_blackTexGuid == Guid.Empty) {
+				m_blackTexGuid = Guid.NewGuid();
+				var blackTex = new UnityEngine.Texture2D(2, 2, UnityEngine.TextureFormat.ARGB32, false);
+				blackTex.filterMode = UnityEngine.FilterMode.Point;
+				blackTex.name = "__d3_black_clear";
+				var blackPixels = new UnityEngine.Color32[4];
+				for (int i = 0; i < 4; i++) {
+					blackPixels[i] = new UnityEngine.Color32(0, 0, 0, 0);
+				}
+				blackTex.SetPixels32(blackPixels);
+				new CmdCreateTexture2D(m_blackTexGuid, blackTex).Serialize(m_serializer);
+			}
+
+			if (m_whiteTexGuid == Guid.Empty) {
+				m_whiteTexGuid = Guid.NewGuid();
+				var whiteTex = new UnityEngine.Texture2D(2, 2, UnityEngine.TextureFormat.ARGB32, false);
+				whiteTex.filterMode = UnityEngine.FilterMode.Point;
+				whiteTex.name = "__d3_white_occ";
+				var whitePixels = new UnityEngine.Color32[4];
+				for (int i = 0; i < 4; i++) {
+					whitePixels[i] = new UnityEngine.Color32(255, 255, 255, 255);
+				}
+				whiteTex.SetPixels32(whitePixels);
+				new CmdCreateTexture2D(m_whiteTexGuid, whiteTex).Serialize(m_serializer);
+			}
+		}
+
+		private Guid GetOrCreateMetallicGlossTex(float metallic, float glossiness)
+		{
+			byte mByte = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(metallic * 255.0f)));
+			byte gByte = (byte)Math.Max(0, Math.Min(255, (int)Math.Round(glossiness * 255.0f)));
+			int key = (mByte << 8) | gByte;
+			Guid texGuid;
+			if (!m_metallicGlossTexGuids.TryGetValue(key, out texGuid)) {
+				texGuid = Guid.NewGuid();
+				var mgTex = new UnityEngine.Texture2D(2, 2, UnityEngine.TextureFormat.ARGB32, false);
+				mgTex.filterMode = UnityEngine.FilterMode.Point;
+				mgTex.name = $"__d3_mg_{mByte}_{gByte}";
+				// Unity Standard _MetallicGlossMap reads R for Metallic and A for Smoothness
+				var mgPixels = new UnityEngine.Color32[4];
+				for (int i = 0; i < 4; i++) {
+					mgPixels[i] = new UnityEngine.Color32(mByte, mByte, mByte, gByte);
+				}
+				mgTex.SetPixels32(mgPixels);
+				new CmdCreateTexture2D(texGuid, mgTex).Serialize(m_serializer);
+				m_metallicGlossTexGuids[key] = texGuid;
+			}
+			return texGuid;
+		}
+
+		private string AllocateStockMaterial(string matName, bool isEmissive)
+		{
+			string stockMatName;
+			if (isEmissive) {
+				if (m_customToStockEmissiveMap.TryGetValue(matName, out stockMatName)) {
+					return stockMatName;
+				}
+				for (int i = 0; i < s_stockEmissiveMaterials.Length; i++) {
+					string candidate = s_stockEmissiveMaterials[i];
+					if (!m_usedStockMaterials.Contains(candidate)) {
+						m_usedStockMaterials.Add(candidate);
+						m_customToStockEmissiveMap[matName] = candidate;
+						if (m_customToStockEmissiveMap.Count >= (int)(s_stockEmissiveMaterials.Length * 0.85)) {
+							Console.WriteLine($"[Texture WARNING] Emissive pool usage high: {m_customToStockEmissiveMap.Count}/{s_stockEmissiveMaterials.Length} slots used (latest: {matName} -> {candidate})");
+						}
+						return candidate;
+					}
+				}
+				Console.WriteLine($"[Texture POOL EXHAUSTION WARNING] All {s_stockEmissiveMaterials.Length} emissive slots used! Allocating unused _EMISSION-capable fallback from s_stockOpaqueMaterials for '{matName}'!");
+				// Indices 86..283 of s_stockOpaqueMaterials have _EMISSION compiled in their m_ShaderKeywords
+				for (int i = s_stockOpaqueMaterials.Length - 1; i >= 0; i--) {
+					string candidate = s_stockOpaqueMaterials[i];
+					if (!m_usedStockMaterials.Contains(candidate)) {
+						m_usedStockMaterials.Add(candidate);
+						m_customToStockEmissiveMap[matName] = candidate;
+						return candidate;
+					}
+				}
+				stockMatName = s_stockEmissiveMaterials[m_customToStockEmissiveMap.Count % s_stockEmissiveMaterials.Length];
+				m_customToStockEmissiveMap[matName] = stockMatName;
+				return stockMatName;
+			} else {
+				if (m_customToStockOpaqueMap.TryGetValue(matName, out stockMatName)) {
+					return stockMatName;
+				}
+				for (int i = 0; i < s_stockOpaqueMaterials.Length; i++) {
+					string candidate = s_stockOpaqueMaterials[i];
+					if (!m_usedStockMaterials.Contains(candidate)) {
+						m_usedStockMaterials.Add(candidate);
+						m_customToStockOpaqueMap[matName] = candidate;
+						if (m_customToStockOpaqueMap.Count >= (int)(s_stockOpaqueMaterials.Length * 0.85)) {
+							Console.WriteLine($"[Texture WARNING] Opaque pool usage high: {m_customToStockOpaqueMap.Count}/{s_stockOpaqueMaterials.Length} slots used (latest: {matName} -> {candidate})");
+						}
+						return candidate;
+					}
+				}
+				Console.WriteLine($"[Texture POOL EXHAUSTION WARNING] All {s_stockOpaqueMaterials.Length} opaque slots used for '{matName}'!");
+				stockMatName = s_stockOpaqueMaterials[m_customToStockOpaqueMap.Count % s_stockOpaqueMaterials.Length];
+				m_customToStockOpaqueMap[matName] = stockMatName;
+				return stockMatName;
+			}
+		}
+
 		public Guid RegisterMaterialIfNeeded(UnityEngine.Material mat)
 		{
 			Guid guid;
@@ -387,14 +1031,447 @@ namespace OverloadLevelExport
 				return guid;
 			}
 
+			if (m_customMaterialLookupNameToGuid.TryGetValue(mat.m_materialLookupName, out guid)) {
+				m_assetMaterials.Add(mat, guid);
+				return guid;
+			}
+
 			guid = Guid.NewGuid();
 			m_assetMaterials.Add(mat, guid);
 
-			var cmd = new CmdAssetRegisterMaterial();
-			cmd.materialAssetGuid = guid;
-			cmd.geometryType = (int)mat.m_geomType;
-			cmd.materialLookupName = mat.m_materialLookupName;
-			cmd.Serialize(m_serializer);
+			string matName = mat.m_materialLookupName;
+			if (matName.Equals("bluesky", StringComparison.OrdinalIgnoreCase)) {
+				m_customMaterialLookupNameToGuid[matName] = guid;
+				var bundleGuid = Guid.NewGuid();
+				new CmdLoadAssetBundle("bluesky", "bluesky", bundleGuid).Serialize(m_serializer);
+				new CmdLoadAssetFromAssetBundle(bundleGuid, "Assets/bluesky.mat", guid).Serialize(m_serializer);
+				Console.WriteLine($"[Sky] Bound material '{matName}' to asset bundle 'bluesky/windows/bluesky' (Assets/bluesky.mat)");
+				return guid;
+			}
+			string customTexPath = null;
+			if (!string.IsNullOrEmpty(CustomTexturesDir)) {
+				string testPath = Path.Combine(CustomTexturesDir, matName + ".png");
+				if (File.Exists(testPath)) {
+					customTexPath = testPath;
+				}
+			}
+
+			if (customTexPath != null) {
+				m_customMaterialLookupNameToGuid[matName] = guid;
+
+				string lowerName = matName.ToLowerInvariant();
+				bool isGlass = false;
+
+				EnsureTextureMetadataLoaded();
+				EnsureRoomEmissionLoaded();
+				EnsureHelperTexturesCreated();
+
+				TextureMetadataEntry meta = null;
+				if (m_textureMetadata != null) {
+					if (!m_textureMetadata.TryGetValue(matName, out meta)) {
+						m_textureMetadata.TryGetValue(lowerName, out meta);
+					}
+				}
+
+				if (meta != null && meta.is_glass) {
+					isGlass = true;
+				} else if (meta == null) {
+					if (lowerName.Contains("glass") || lowerName.Contains("window") || lowerName.Contains("pane")) {
+						isGlass = true;
+					}
+				}
+
+				bool isLiquid = lowerName.Contains("lava") || lowerName.Contains("water") || lowerName.Contains("slime") || lowerName.Contains("acid");
+				bool isEmissiveLiquid = lowerName.Contains("lava") || lowerName.Contains("slime") || lowerName.Contains("acid");
+
+				// Determine if texture is an emissive fixture BEFORE selecting the stock material shader
+				bool isLightFixture = false;
+				float emissR = 1.0f, emissG = 1.0f, emissB = 1.0f;
+				float d3LightMax = 0.0f; // Nov 19: D3 table.gam light-colour max (absolute units) — see glowing-surface gate below
+				bool colorFromMeta = false;
+
+				if (meta != null && meta.is_light) {
+					isLightFixture = true;
+					if (meta.color != null && (meta.color[0] > 0 || meta.color[1] > 0 || meta.color[2] > 0)) {
+						float maxChan = Math.Max(meta.color[0], Math.Max(meta.color[1], meta.color[2]));
+						d3LightMax = maxChan;
+						if (maxChan > 0.001f) {
+							emissR = meta.color[0] / maxChan;
+							emissG = meta.color[1] / maxChan;
+							emissB = meta.color[2] / maxChan;
+							float colorDiff = Math.Max(Math.Abs(meta.color[0] - meta.color[1]), Math.Max(Math.Abs(meta.color[1] - meta.color[2]), Math.Abs(meta.color[0] - meta.color[2])));
+							if (colorDiff > 0.05f * maxChan) {
+								colorFromMeta = true;
+							}
+						}
+					}
+				}
+				if (!isLightFixture && meta == null) {
+					// Fallback only when no texture_metadata.json entry exists: require unequivocal light/sign keywords
+					string[] lightKeywords = new string[] {
+						"light", "lite", "lamp", "fluoro", "neon", "glow",
+						"sign", "sighn", "deck", "monitor", "screen", "lwpiltop", "piltop", "normlight", "energy"
+					};
+					string[] nonLightKeywords = new string[] {
+						"lightmap", "lightgrey", "delight", "flight", "slight", "lightning",
+						"window", "wind", "cinder", "grind", "blind", "find", "bind", "kind", "mind", "behind",
+						"purpledoor", "purplemetal"
+					};
+					if (lightKeywords.Any(kw => lowerName.Contains(kw)) && !nonLightKeywords.Any(kw => lowerName.Contains(kw))) {
+						isLightFixture = true;
+					}
+				}
+
+				// Sky (D3 TSKY): a sky texture is self-illuminating by definition -- it
+				// bypasses the glowing-surface gate below and is allocated from the
+				// emissive stock pool. is_sky_dome is the dome texture only (opaque);
+				// satellite/star discs are alpha-blended (Fade mode).
+				bool isSky = (meta != null && meta.is_sky);
+				bool isSkyDome = (meta != null && meta.is_sky_dome);
+				
+				string stockMatName;
+				string overrideMat = (meta != null) ? meta.stockMaterial : null;
+				if (!string.IsNullOrEmpty(overrideMat)) {
+					// Per-texture stock-material override (texture_metadata.json "stockMaterial"): an explicit naming wins over positional allocation, so a texture can target its own stock material (e.g. pillar -> om_pillar_01a) instead of taking whatever pool slot comes up first. The name must exist in a stock pool; an unknown name falls back to positional allocation with a loud warning rather than registering a material the game cannot resolve.
+					string canonical = null;
+					foreach (string cand in s_stockOpaqueMaterials) {
+						if (cand.Equals(overrideMat, StringComparison.OrdinalIgnoreCase)) { canonical = cand; break; }
+					}
+					if (canonical == null) {
+						foreach (string cand in s_stockEmissiveMaterials) {
+							if (cand.Equals(overrideMat, StringComparison.OrdinalIgnoreCase)) { canonical = cand; break; }
+						}
+					}
+					if (canonical != null) {
+						stockMatName = canonical;
+						if (!m_usedStockMaterials.Add(stockMatName)) {
+							Console.WriteLine($"[Texture WARNING] stockMaterial override '{stockMatName}' for '{matName}' is already used by another texture -- sharing the stock material (explicit override wins)");
+						}
+						if (isLightFixture || isEmissiveLiquid || isSky) {
+							m_customToStockEmissiveMap[matName] = stockMatName;
+						} else {
+							m_customToStockOpaqueMap[matName] = stockMatName;
+						}
+						Console.WriteLine($"[Texture] stockMaterial override: {matName} -> {stockMatName}");
+					} else {
+						Console.WriteLine($"[Texture WARNING] stockMaterial override '{overrideMat}' for '{matName}' is not a known stock material -- falling back to positional allocation");
+						stockMatName = isGlass ? "transparent1" : AllocateStockMaterial(matName, isLightFixture || isEmissiveLiquid || isSky);
+					}
+				} else if (isGlass) {
+					stockMatName = "transparent1";
+				} else {
+					stockMatName = AllocateStockMaterial(matName, isLightFixture || isEmissiveLiquid || isSky);
+				}
+
+				var regCmd = new CmdAssetRegisterMaterial();
+				regCmd.materialAssetGuid = guid;
+				regCmd.geometryType = (int)mat.m_geomType;
+				regCmd.materialLookupName = stockMatName;
+				regCmd.Serialize(m_serializer);
+
+				try {
+					using (var bmp = new System.Drawing.Bitmap(customTexPath)) {
+						int w = bmp.Width;
+						int h = bmp.Height;
+						var lockData = bmp.LockBits(
+							new System.Drawing.Rectangle(0, 0, w, h),
+							System.Drawing.Imaging.ImageLockMode.ReadOnly,
+							System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+
+						int srcStride = lockData.Stride;
+						byte[] srcBytes = new byte[Math.Abs(srcStride) * h];
+						System.Runtime.InteropServices.Marshal.Copy(lockData.Scan0, srcBytes, 0, srcBytes.Length);
+						bmp.UnlockBits(lockData);
+
+						var pixels = new UnityEngine.Color32[w * h];
+						for (int y = 0; y < h; y++) {
+							int srcY = (h - 1 - y); // bottom-to-top
+							int srcRowStart = srcY * Math.Abs(srcStride);
+							int dstRowStart = y * w;
+							for (int x = 0; x < w; x++) {
+								int srcOffset = srcRowStart + x * 4;
+								byte b = srcBytes[srcOffset + 0];
+								byte g = srcBytes[srcOffset + 1];
+								byte r = srcBytes[srcOffset + 2];
+								byte a = srcBytes[srcOffset + 3];
+								pixels[dstRowStart + x] = new UnityEngine.Color32(r, g, b, a);
+							}
+						}
+
+						Guid texGuid = Guid.NewGuid();
+						var tex = new UnityEngine.Texture2D(w, h, UnityEngine.TextureFormat.ARGB32, false);
+						tex.filterMode = (w <= 64) ? UnityEngine.FilterMode.Point : UnityEngine.FilterMode.Bilinear;
+						tex.name = matName;
+						tex.SetPixels32(pixels);
+
+						var texCmd = new CmdCreateTexture2D(texGuid, tex);
+						texCmd.Serialize(m_serializer);
+
+						var setTexCmd = new CmdMaterialSetTexture(guid, "_MainTex", texGuid);
+						setTexCmd.Serialize(m_serializer);
+
+						// Explicitly reset UV tiling scale=(1,1) and offset=(0,0) on _MainTex and _EmissionMap
+						new CmdMaterialSetVector(guid, "_MainTex_ST", new UnityEngine.Vector4(1.0f, 1.0f, 0.0f, 0.0f)).Serialize(m_serializer);
+						new CmdMaterialSetVector(guid, "_EmissionMap_ST", new UnityEngine.Vector4(1.0f, 1.0f, 0.0f, 0.0f)).Serialize(m_serializer);
+						new CmdMaterialSetVector(guid, "_DetailAlbedoMap_ST", new UnityEngine.Vector4(1.0f, 1.0f, 0.0f, 0.0f)).Serialize(m_serializer);
+						new CmdMaterialSetTextureScale(guid, "_MainTex", new UnityEngine.Vector2(1.0f, 1.0f)).Serialize(m_serializer);
+						new CmdMaterialSetTextureScale(guid, "_EmissionMap", new UnityEngine.Vector2(1.0f, 1.0f)).Serialize(m_serializer);
+
+						var setColorCmd = new CmdMaterialSetColor(guid, "_Color", new UnityEngine.Color(1.0f, 1.0f, 1.0f, 1.0f));
+						setColorCmd.Serialize(m_serializer);
+
+						float metallic = 0.0f;
+						float glossiness = 0.20f;
+
+						if (meta != null) {
+							if (meta.is_metal) {
+								metallic = 0.28f;
+								glossiness = 0.40f;
+							} else if (meta.is_marble) {
+								metallic = 0.05f;
+								glossiness = 0.45f;
+							}
+						} else {
+							// Fallback: check name keywords if no metadata entry
+							if (lowerName.Contains("metal") || lowerName.Contains("iron") || lowerName.Contains("steel") || lowerName.Contains("pipe")) {
+								metallic = 0.28f;
+								glossiness = 0.40f;
+							} else if (lowerName.Contains("marble")) {
+								metallic = 0.05f;
+								glossiness = 0.45f;
+							}
+						}
+
+						// Evict all stock secondary maps by binding real 2x2 replacement textures AND zeroing bump/occlusion/parallax scales.
+						// This guarantees zero normal/metallic/detail bleed-through even when Unity's stripped shader variant keeps _NORMALMAP or _METALLICGLOSSMAP active.
+						Guid mgTexGuid = GetOrCreateMetallicGlossTex(metallic, glossiness);
+						new CmdMaterialSetTexture(guid, "_BumpMap", m_flatNormalTexGuid).Serialize(m_serializer);
+						new CmdMaterialSetFloat(guid, "_BumpScale", 0.0f).Serialize(m_serializer);
+						new CmdMaterialDisableKeyword(guid, "_NORMALMAP").Serialize(m_serializer);
+						new CmdMaterialSetTexture(guid, "_MetallicGlossMap", mgTexGuid).Serialize(m_serializer);
+						new CmdMaterialDisableKeyword(guid, "_METALLICGLOSSMAP").Serialize(m_serializer);
+						new CmdMaterialSetTexture(guid, "_SpecGlossMap", m_blackTexGuid).Serialize(m_serializer);
+						new CmdMaterialDisableKeyword(guid, "_SPECGLOSSMAP").Serialize(m_serializer);
+						new CmdMaterialSetFloat(guid, "_GlossMapScale", glossiness).Serialize(m_serializer);
+						new CmdMaterialSetTexture(guid, "_OcclusionMap", m_whiteTexGuid).Serialize(m_serializer);
+						new CmdMaterialSetFloat(guid, "_OcclusionStrength", 0.0f).Serialize(m_serializer);
+						new CmdMaterialSetTexture(guid, "_DetailAlbedoMap", m_blackTexGuid).Serialize(m_serializer);
+						new CmdMaterialSetTexture(guid, "_DetailMask", m_blackTexGuid).Serialize(m_serializer);
+						new CmdMaterialSetTexture(guid, "_DetailNormalMap", m_flatNormalTexGuid).Serialize(m_serializer);
+						new CmdMaterialSetFloat(guid, "_DetailNormalMapScale", 0.0f).Serialize(m_serializer);
+						new CmdMaterialDisableKeyword(guid, "_DETAIL_MULX2").Serialize(m_serializer);
+						new CmdMaterialSetTexture(guid, "_ParallaxMap", m_blackTexGuid).Serialize(m_serializer);
+						new CmdMaterialSetFloat(guid, "_Parallax", 0.0f).Serialize(m_serializer);
+						new CmdMaterialDisableKeyword(guid, "_PARALLAXMAP").Serialize(m_serializer);
+
+						var setSmoothCmd = new CmdMaterialSetFloat(guid, "_Glossiness", glossiness);
+						setSmoothCmd.Serialize(m_serializer);
+
+						var setMetallicCmd = new CmdMaterialSetFloat(guid, "_Metallic", metallic);
+						setMetallicCmd.Serialize(m_serializer);
+
+						if (isGlass) {
+							new CmdMaterialSetColor(guid, "_TintColor", new UnityEngine.Color(0.07f, 0.085f, 0.11f, 0.25f)).Serialize(m_serializer);
+							new CmdMaterialSetFloat(guid, "_ColorStrength", 1.0f).Serialize(m_serializer);
+							new CmdMaterialSetColor(guid, "_Color", new UnityEngine.Color(1.0f, 1.0f, 1.0f, 1.0f)).Serialize(m_serializer);
+							new CmdMaterialSetColor(guid, "_EmissionColor", UnityEngine.Color.black).Serialize(m_serializer);
+							new CmdMaterialDisableKeyword(guid, "_EMISSION").Serialize(m_serializer);
+							new CmdMaterialSetFloat(guid, "_Glossiness", 0.70f).Serialize(m_serializer);
+							new CmdMaterialSetFloat(guid, "_Metallic", 0.05f).Serialize(m_serializer);
+							Console.WriteLine($"[Texture] Transparent glass configured (cloned transparent1, non-glowing tint (0.07, 0.085, 0.11, 0.25)): {matName}");
+						}
+
+						if (isLiquid) {
+							float scrollU = 0.04f;
+							float scrollV = 0.10f;
+							if (lowerName.Contains("water")) {
+								scrollU = 0.06f;
+								scrollV = 0.08f;
+							}
+
+							new CmdMaterialSetFloat(guid, "_ScrollSpeedU", scrollU).Serialize(m_serializer);
+							new CmdMaterialSetFloat(guid, "_ScrollSpeedV", scrollV).Serialize(m_serializer);
+							new CmdMaterialSetFloat(guid, "_ScrollSpeed", scrollV).Serialize(m_serializer);
+							new CmdMaterialSetFloat(guid, "_scroll_speed", scrollV).Serialize(m_serializer);
+							new CmdMaterialSetFloat(guid, "_uv_slide_speed", scrollV).Serialize(m_serializer);
+							new CmdMaterialSetFloat(guid, "_Speed", scrollV).Serialize(m_serializer);
+							new CmdMaterialSetFloat(guid, "_AnimSpeed", scrollV).Serialize(m_serializer);
+							new CmdMaterialSetVector(guid, "_MainTex_ST", new UnityEngine.Vector4(1.0f, 1.0f, scrollU, scrollV)).Serialize(m_serializer);
+
+							if (lowerName.Contains("lava")) {
+								new CmdMaterialSetFloat(guid, "_Glossiness", 0.35f).Serialize(m_serializer);
+								new CmdMaterialSetFloat(guid, "_Metallic", 0.0f).Serialize(m_serializer);
+								new CmdMaterialSetTexture(guid, "_EmissionMap", texGuid).Serialize(m_serializer);
+								new CmdMaterialSetColor(guid, "_EmissionColor", new UnityEngine.Color(0.85f, 0.35f, 0.08f, 1.0f)).Serialize(m_serializer);
+								new CmdMaterialEnableKeyword(guid, "_EMISSION").Serialize(m_serializer);
+								Console.WriteLine($"[Texture] Animated flowing lava configured: {matName} -> {stockMatName} (scroll: {scrollU:F2}, {scrollV:F2})");
+							} else if (lowerName.Contains("water")) {
+								new CmdMaterialSetFloat(guid, "_Glossiness", 0.85f).Serialize(m_serializer);
+								new CmdMaterialSetFloat(guid, "_Metallic", 0.05f).Serialize(m_serializer);
+								Console.WriteLine($"[Texture] Animated flowing water configured: {matName} -> {stockMatName} (scroll: {scrollU:F2}, {scrollV:F2})");
+							} else if (lowerName.Contains("slime") || lowerName.Contains("acid")) {
+								new CmdMaterialSetFloat(guid, "_Glossiness", 0.75f).Serialize(m_serializer);
+								new CmdMaterialSetFloat(guid, "_Metallic", 0.05f).Serialize(m_serializer);
+								new CmdMaterialSetTexture(guid, "_EmissionMap", texGuid).Serialize(m_serializer);
+								new CmdMaterialSetColor(guid, "_EmissionColor", new UnityEngine.Color(0.25f, 0.40f, 0.30f, 1.0f)).Serialize(m_serializer);
+								new CmdMaterialEnableKeyword(guid, "_EMISSION").Serialize(m_serializer);
+								Console.WriteLine($"[Texture] Animated flowing acid/slime configured: {matName} -> {stockMatName} (scroll: {scrollU:F2}, {scrollV:F2})");
+							}
+						}
+
+						if (isSky) {
+							// Sky (D3 TSKY dome / satellites / stars): self-illuminating by
+							// definition -- bypasses the glowing-surface gate entirely. The
+							// texture renders at full brightness via _EmissionMap = own texture
+							// and a full-strength _EmissionColor (the dome's is white since its
+							// table.gam colour is black; satellites/stars use their TSKY tint =
+							// the metadata colour, normalised to max 1.0 above). This is the
+							// unlit effect: the .sp stream has no per-material shader override,
+							// so full-strength emission is how a sky is made unlit.
+							// RenderSettings.fog is off in every measured level (and a GameMod
+							// guard forces it off when a D3 sky is present), so the sky is
+							// fog-immune in practice.
+							new CmdMaterialSetTexture(guid, "_EmissionMap", texGuid).Serialize(m_serializer);
+							new CmdMaterialSetColor(guid, "_EmissionColor", new UnityEngine.Color(emissR, emissG, emissB, 1.0f)).Serialize(m_serializer);
+							new CmdMaterialEnableKeyword(guid, "_EMISSION").Serialize(m_serializer);
+							new CmdMaterialSetColor(guid, "_Color", UnityEngine.Color.black).Serialize(m_serializer);
+							if (!isSkyDome) {
+								// Satellite / star discs: alpha-blended (Fade mode) so the
+								// texture's transparent edges soften instead of cutting hard.
+								// The dome stays opaque. Straight alpha (the converter writes
+								// straight-alpha ARGB32), so Fade (SrcAlpha / OneMinusSrcAlpha)
+								// is the correct mode; renderQueue is not settable from the .sp
+								// stream, so the discs stay in the opaque queue -- correct for
+								// a sky (depth-tested against the terrain, nothing behind them).
+								new CmdMaterialSetFloat(guid, "_Mode", 2.0f).Serialize(m_serializer);
+								new CmdMaterialSetFloat(guid, "_SrcBlend", 5.0f).Serialize(m_serializer);
+								new CmdMaterialSetFloat(guid, "_DstBlend", 6.0f).Serialize(m_serializer);
+								new CmdMaterialSetFloat(guid, "_ZWrite", 0.0f).Serialize(m_serializer);
+								new CmdMaterialEnableKeyword(guid, "_ALPHABLEND_ON").Serialize(m_serializer);
+								}
+								string skyKind = isSkyDome ? "dome, opaque" : "disc, Fade";
+								Console.WriteLine($"[Texture] Sky material (is_sky, {skyKind}): {matName} -> {stockMatName} (emission {emissR:F2}, {emissG:F2}, {emissB:F2})");
+								} else if (isLightFixture) {
+							// The texture's own bright texels are measured for every fixture (not only
+							// when no D3 colour exists): they are the glowing-surface gate below, and
+							// the hue source when D3 supplies no colour.
+							long rSum = 0, gSum = 0, bSum = 0, brightPixelCount = 0;
+							for (int pIdx = 0; pIdx < pixels.Length; pIdx++) {
+								var p = pixels[pIdx];
+								int lum = (int)(0.299f * p.r + 0.587f * p.g + 0.114f * p.b);
+								if (lum > 140) {
+									rSum += p.r;
+									gSum += p.g;
+									bSum += p.b;
+									brightPixelCount++;
+								}
+							}
+							float brightFrac = (pixels.Length > 0) ? (float)brightPixelCount / pixels.Length : 0.0f;
+
+							if (!colorFromMeta && brightPixelCount > 0) {
+								float avgR = (float)rSum / brightPixelCount;
+								float avgG = (float)gSum / brightPixelCount;
+								float avgB = (float)bSum / brightPixelCount;
+								float maxChan = Math.Max(avgR, Math.Max(avgG, avgB));
+								if (maxChan > 10.0f) {
+									emissR = avgR / maxChan;
+									emissG = avgG / maxChan;
+									emissB = avgB / maxChan;
+								}
+							}
+
+							// Nov 19 (L2 emission fix): D3's TF_LIGHT flag + table.gam colour say a
+							// texture CASTS light of that colour (radiosity); they do not say the
+							// surface itself GLOWS. The old code normalised the D3 colour to max 1.0
+							// and multiplied by up to 0.75, so a 30-unit grate glowed exactly as hard
+							// as a 1500-unit beacon and a dark metal grate glowed purple. A surface
+							// glows only when it IS a light-emitting surface, judged generally:
+							//   - its baked texture is predominantly bright (a light panel's face is
+							//     mostly lit surface: bright-pixel fraction >= 0.5), or
+							//   - D3's own light is genuinely intense (table.gam colour max >= 100:
+							//     a strong beacon light), or
+							//   - it is a forcefield / energy barrier, which glows by design, or
+							//   - its hue comes from its own bright texels (no D3 colour), so the
+							//     glow is grounded in real bright texels, not normalised D3 data.
+							// Otherwise the D3 colour is radiosity data, not a glow: black emission,
+							// _EMISSION off, exactly like any other non-fixture texture.
+							bool isForcefield = lowerName.Contains("forcefield");
+							bool isGlowingSurface = isForcefield
+								|| brightFrac >= 0.5f
+								|| d3LightMax >= 100.0f
+								|| (!colorFromMeta && brightPixelCount > 0);
+							if (!isGlowingSurface) {
+								new CmdMaterialSetTexture(guid, "_EmissionMap", m_blackTexGuid).Serialize(m_serializer);
+								var setEmissColorCmd = new CmdMaterialSetColor(guid, "_EmissionColor", new UnityEngine.Color(0.0f, 0.0f, 0.0f, 0.0f));
+								setEmissColorCmd.Serialize(m_serializer);
+								var disableEmissCmd = new CmdMaterialDisableKeyword(guid, "_EMISSION");
+								disableEmissCmd.Serialize(m_serializer);
+								Console.WriteLine($"[Texture] D3 light texture is NOT a glowing surface (dark texture, dim D3 light): {matName} -> {stockMatName} (brightFrac={brightFrac:F2}, d3Max={d3LightMax:F1})");
+							} else {
+								var setEmissTexCmd = new CmdMaterialSetTexture(guid, "_EmissionMap", texGuid);
+								setEmissTexCmd.Serialize(m_serializer);
+
+								string[] signKeywords = new string[] {
+									"sign", "sighn", "deck", "monitor", "screen", "display", "billboard", "arrow", "insignia"
+								};
+								bool isBacklitSign = signKeywords.Any(kw => lowerName.Contains(kw));
+								float maxEmissC = Math.Max(emissR, Math.Max(emissG, emissB));
+								float minEmissC = Math.Min(emissR, Math.Min(emissG, emissB));
+								float emissSat = (maxEmissC > 0.001f) ? ((maxEmissC - minEmissC) / maxEmissC) : 0.0f;
+								float emissMult;
+								if (emissSat < 0.32f) {
+									// Low-saturation / white or lightly tinted fixture: cap emission to 0.42f and tint diffuse _Color by (emissR*0.75, emissG*0.75, emissB*0.75) so texel detail & subtle tints (e.g. ced blue lamp) stay crisp without HDR whiteout
+									new CmdMaterialSetColor(guid, "_Color", new UnityEngine.Color(emissR * 0.75f, emissG * 0.75f, emissB * 0.75f, 1.0f)).Serialize(m_serializer);
+									emissMult = 0.42f;
+								} else {
+									// Chromatic fixture: capped at the same 0.42f no-whiteout level as
+									// low-saturation fixtures (was 0.75f, 0.45f for signs) — light
+									// panels still glow, they no longer blow out white.
+									// Forcefields glow by design at their original strength: keep the
+									// pre-change 0.75f chromatic multiplier — the 0.42f cap is for light
+									// panels only (Nov 19 L2 emission fix, forcefield exemption).
+									emissMult = isForcefield ? 0.75f : (isBacklitSign ? 0.45f : 0.42f);
+								}
+								// FIX-03 (Dec 3, 2026 -- wash-out fix): proportional / per-room
+								// emission from the converter's lightmap fit. The flat cap above
+								// is now only the ceiling: the effective multiplier is
+								// baseMult * emission_scale, where scale = clamp(L(T), 0, 0.42)
+								// / 0.42 for an admitted texture (1.0 with no sidecar, 0.0 for
+								// a measured-but-not-admitted texture, per-room for dim
+								// variants). The glowing-surface gate above is unchanged --
+								// a texture it rejects still gets black emission.
+								float emissionScale = GetEmissionScale(matName, lowerName);
+								emissMult = emissMult * emissionScale;
+
+								var setEmissColorCmd = new CmdMaterialSetColor(guid, "_EmissionColor", new UnityEngine.Color(emissR * emissMult, emissG * emissMult, emissB * emissMult, 1.0f));
+								setEmissColorCmd.Serialize(m_serializer);
+
+								var enableEmissCmd = new CmdMaterialEnableKeyword(guid, "_EMISSION");
+								enableEmissCmd.Serialize(m_serializer);
+
+								Console.WriteLine($"[Texture] Emissive fixture enabled: {matName} -> {stockMatName} ({emissR:F2}, {emissG:F2}, {emissB:F2}, sat={emissSat:F2}, mult={emissMult:F2}, scale={emissionScale:F2}, brightFrac={brightFrac:F2}, d3Max={d3LightMax:F1})");
+							}
+						} else if (!isEmissiveLiquid) {
+							new CmdMaterialSetTexture(guid, "_EmissionMap", m_blackTexGuid).Serialize(m_serializer);
+							var setEmissColorCmd = new CmdMaterialSetColor(guid, "_EmissionColor", new UnityEngine.Color(0.0f, 0.0f, 0.0f, 0.0f));
+							setEmissColorCmd.Serialize(m_serializer);
+
+							var disableEmissCmd = new CmdMaterialDisableKeyword(guid, "_EMISSION");
+							disableEmissCmd.Serialize(m_serializer);
+						}
+
+						Console.WriteLine($"[Texture] Baked custom texture: {matName} -> {stockMatName} ({w}x{h}, {tex.filterMode})");
+					}
+				} catch (Exception ex) {
+					Console.WriteLine($"[Texture ERROR] Failed baking {customTexPath}: {ex.Message}");
+				}
+			} else {
+				var cmd = new CmdAssetRegisterMaterial();
+				cmd.materialAssetGuid = guid;
+				cmd.geometryType = (int)mat.m_geomType;
+				cmd.materialLookupName = mat.m_materialLookupName;
+				cmd.Serialize(m_serializer);
+			}
 
 			return guid;
 		}
@@ -1182,11 +2259,26 @@ namespace OverloadLevelExport
 
 		public IGameObjectBroker FindAndLoadPrefabAsset(string prefabName)
 		{
-			// Fixup some badly named prefabs
-			if (prefabName.Equals("entity_item_hunter", StringComparison.InvariantCultureIgnoreCase)) {
+			// Fixup prefab names to match exact Overload resource naming
+			string lower = prefabName.ToLowerInvariant();
+			if (lower == "entity_item_hunter") {
 				prefabName = "entity_item_hunter4pack";
-			} else if (prefabName.Equals("entity_item_falcon", StringComparison.InvariantCultureIgnoreCase)) {
+			} else if (lower == "entity_item_falcon") {
 				prefabName = "entity_item_falcon4pack";
+			} else if (lower == "entity_item_upgrade_l1") {
+				prefabName = "entity_item_upgrade_L1";
+			} else if (lower == "entity_item_upgrade_l2") {
+				prefabName = "entity_item_upgrade_L2";
+			} else if (lower.StartsWith("entity_item_")) {
+				prefabName = lower;
+			} else if (lower.StartsWith("entity_light_")) {
+				prefabName = lower;
+			} else if (lower.StartsWith("entity_special_")) {
+				prefabName = lower;
+			} else if (lower.StartsWith("entity_prop_")) {
+				prefabName = lower;
+			} else if (lower.StartsWith("entity_trigger_")) {
+				prefabName = lower;
 			}
 
 			Guid prefabAssetUID = Guid.NewGuid();
