@@ -548,6 +548,25 @@ namespace OverloadLevelExport
 			return 1.0f;
 		}
 
+		// FIX-03 (gate fix, Dec 4): true iff the sidecar admits this material
+		// -- an admitted base texture or a per-room dim variant. Measured-but-
+		// not-admitted textures are NOT in these tables (they get scale 0 from
+		// GetEmissionScale), so they are never admitted here. Unmeasured
+		// textures return false, leaving the gate exactly as before.
+		private bool RoomEmissionAdmits(string matName, string lowerName)
+		{
+			if (m_roomEmission == null) EnsureRoomEmissionLoaded();
+			if (m_roomEmissionVariants != null) {
+				if (m_roomEmissionVariants.ContainsKey(matName)) return true;
+				if (m_roomEmissionVariants.ContainsKey(lowerName)) return true;
+			}
+			if (m_roomEmission != null) {
+				if (m_roomEmission.ContainsKey(matName)) return true;
+				if (m_roomEmission.ContainsKey(lowerName)) return true;
+			}
+			return false;
+		}
+
 		private void EnsureTextureMetadataLoaded()
 		{
 			if (m_textureMetadata != null) return;
@@ -1399,7 +1418,15 @@ namespace OverloadLevelExport
 							bool isGlowingSurface = isForcefield
 								|| brightFrac >= 0.5f
 								|| d3LightMax >= 100.0f
-								|| (!colorFromMeta && brightPixelCount > 0);
+								|| (!colorFromMeta && brightPixelCount > 0)
+								// FIX-03: a texture the converter's lightmap fit admitted
+								// (base or per-room dim variant) glows by measurement, even
+								// when its level-mean colour is below the 100-unit beacon
+								// threshold -- a dim variant's colour is dim BY DESIGN (it is
+								// the room's own low mean), so the d3LightMax prong would
+								// wrongly black it. Measured-but-not-admitted textures are
+								// not in the sidecar's admitted tables, so they stay gated.
+								|| RoomEmissionAdmits(matName, lowerName);
 							if (!isGlowingSurface) {
 								new CmdMaterialSetTexture(guid, "_EmissionMap", m_blackTexGuid).Serialize(m_serializer);
 								var setEmissColorCmd = new CmdMaterialSetColor(guid, "_EmissionColor", new UnityEngine.Color(0.0f, 0.0f, 0.0f, 0.0f));
