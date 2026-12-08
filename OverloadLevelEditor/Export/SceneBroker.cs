@@ -1445,11 +1445,38 @@ namespace OverloadLevelExport
 								float maxEmissC = Math.Max(emissR, Math.Max(emissG, emissB));
 								float minEmissC = Math.Min(emissR, Math.Min(emissG, emissB));
 								float emissSat = (maxEmissC > 0.001f) ? ((maxEmissC - minEmissC) / maxEmissC) : 0.0f;
+								// FIX-03 scale first (moved up from below): the admitted-fixture
+								// gate needs it, and the sign floor is applied to it before it
+								// multiplies emissMult.
+								float emissionScale = GetEmissionScale(matName, lowerName);
+								// Dec 8, 2026 (sign glow): a backlit sign is meant to be read,
+								// so its emission is never scaled below half -- a dim variant
+								// cannot black out a sign.
+								if (isBacklitSign) {
+									emissionScale = Math.Max(emissionScale, 0.5f);
+								}
+								// Dec 8, 2026 (sign glow + fixture-cap ride-along): a genuine
+								// admitted light fixture -- the converter lightmap fit admitted
+								// it AND its per-room scale is high (>= 0.9), i.e. the data
+								// screens and the rib grid panels -- glows at full strength
+								// instead of the 0.42 no-whiteout cap. The scale gate is what
+								// keeps the big ribbed1 wall (scale 0.8586) and its dim variants
+								// (0.085-0.39) out: they are admitted, but they are walls, not
+								// fixtures, and must not glow bright.
+								bool isAdmittedFixture = isLightFixture && RoomEmissionAdmits(matName, lowerName) && emissionScale >= 0.9f;
+								bool isBrightFixture = isBacklitSign || isAdmittedFixture;
 								float emissMult;
 								if (emissSat < 0.32f) {
 									// Low-saturation / white or lightly tinted fixture: cap emission to 0.42f and tint diffuse _Color by (emissR*0.75, emissG*0.75, emissB*0.75) so texel detail & subtle tints (e.g. ced blue lamp) stay crisp without HDR whiteout
-									new CmdMaterialSetColor(guid, "_Color", new UnityEngine.Color(emissR * 0.75f, emissG * 0.75f, emissB * 0.75f, 1.0f)).Serialize(m_serializer);
-									emissMult = 0.42f;
+									// Dec 8, 2026 (sign glow): the tint is for genuine fixtures
+									// only. A non-fixture glowing surface (e.g. the ribbed1 wall,
+									// whose emiss colour is the level-wide violet average) must not
+									// have its diffuse dyed violet by it, and a backlit sign keeps
+									// its true texel colours.
+									if (isAdmittedFixture && !isBacklitSign) {
+										new CmdMaterialSetColor(guid, "_Color", new UnityEngine.Color(emissR * 0.75f, emissG * 0.75f, emissB * 0.75f, 1.0f)).Serialize(m_serializer);
+									}
+									emissMult = isBrightFixture ? 1.0f : 0.42f;
 								} else {
 									// Chromatic fixture: capped at the same 0.42f no-whiteout level as
 									// low-saturation fixtures (was 0.75f, 0.45f for signs) — light
@@ -1457,7 +1484,9 @@ namespace OverloadLevelExport
 									// Forcefields glow by design at their original strength: keep the
 									// pre-change 0.75f chromatic multiplier — the 0.42f cap is for light
 									// panels only (Nov 19 L2 emission fix, forcefield exemption).
-									emissMult = isForcefield ? 0.75f : (isBacklitSign ? 0.45f : 0.42f);
+									// Dec 8, 2026 (sign glow): backlit signs and admitted fixtures
+									// glow at full strength (1.0f) instead of the 0.42f cap.
+									emissMult = isForcefield ? 0.75f : (isBrightFixture ? 1.0f : 0.42f);
 								}
 								// FIX-03 (Dec 3, 2026 -- wash-out fix): proportional / per-room
 								// emission from the converter's lightmap fit. The flat cap above
@@ -1467,7 +1496,6 @@ namespace OverloadLevelExport
 								// a measured-but-not-admitted texture, per-room for dim
 								// variants). The glowing-surface gate above is unchanged --
 								// a texture it rejects still gets black emission.
-								float emissionScale = GetEmissionScale(matName, lowerName);
 								emissMult = emissMult * emissionScale;
 
 								var setEmissColorCmd = new CmdMaterialSetColor(guid, "_EmissionColor", new UnityEngine.Color(emissR * emissMult, emissG * emissMult, emissB * emissMult, 1.0f));
