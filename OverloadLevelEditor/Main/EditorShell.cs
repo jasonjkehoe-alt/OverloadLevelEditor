@@ -96,6 +96,7 @@ namespace OverloadLevelEditor
 		public EditorShell()
 		{
 			InitializeComponent();
+			this.dockPanel.Theme = new VS2015BlueTheme();
 
 			// Note: If adding new docking content, update GetContentFromPersistString, RestoreDefaultLayout, and DisconnectDockWindows
 			OutputPane = new EditorOutputPane(this);

@@ -89,9 +89,9 @@ namespace OverloadLevelEditor
 		public const float DEF_SEG_SZ = 4f;
 		public const float DEF_SEG_SZH = DEF_SEG_SZ / 2f;
 
-		public const int MAX_SEGMENTS = 4000;
+		public const int MAX_SEGMENTS = 16384;
 		public const int MAX_VERTICES = MAX_SEGMENTS * 4; // 2048 * 4 = 8192 - All segments share at least 4 verts, making this is a reasonable limit
-		public const int MAX_ENTITIES = 1024; // Unrelated to other level elements
+		public const int MAX_ENTITIES = 4096; // Unrelated to other level elements
 
 		public Segment[] segment = new Segment[MAX_SEGMENTS];
 		public int next_segment;

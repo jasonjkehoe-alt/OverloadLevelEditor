@@ -4,7 +4,7 @@
 using System;
 using System.Collections.Generic;
 
-static class ResourceDatabase
+public static class ResourceDatabase
 {
 	static Dictionary<string, string> m_materials = new Dictionary<string, string>(StringComparer.InvariantCultureIgnoreCase);
 	static Dictionary<string, string> m_prefabs   = new Dictionary<string, string>(StringComparer.InvariantCultureIgnoreCase);
@@ -864,6 +864,11 @@ static class ResourceDatabase
 			return result;
 		}
 		return null;
+	}
+
+	static public System.Collections.Generic.List<string> GetAllMaterialNames()
+	{
+		return new System.Collections.Generic.List<string>(m_materials.Keys);
 	}
 
 	static public string LookupPrefab(string name)

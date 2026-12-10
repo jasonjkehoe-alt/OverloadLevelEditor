@@ -56,3 +56,8 @@ AssetStudio/Texture2DDecoderWrapper/obj/
 # format (NuGet v4 and .NET Core).
 project.lock.json
 project.assets.json
+
+# Build logs and backup files (never commit)
+build_log*.txt
+*.csproj.bak
+*.bak

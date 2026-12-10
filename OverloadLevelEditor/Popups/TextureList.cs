@@ -82,7 +82,7 @@ namespace OverloadLevelEditor
 		public Font m_list_font;
 		public Font m_list_font_tiny;
 
-		private ContextMenu m_texture_context_menu;
+		private ContextMenuStrip m_texture_context_menu;
 
 		private bool first_time = true;
 
@@ -108,7 +108,7 @@ namespace OverloadLevelEditor
 				comboBox_TextureCollection.Items.Add(collection.Name);
 			}
 
-			m_texture_context_menu = new ContextMenu();
+			m_texture_context_menu = new ContextMenuStrip();
 
 			CollectionControlsUpdate();
 		}
@@ -343,40 +343,40 @@ namespace OverloadLevelEditor
 					string selected_texture = listview_Textures.SelectedItems[0].Text;
 
 					//Clear context menu so we can add items to it
-					m_texture_context_menu.MenuItems.Clear();
+					m_texture_context_menu.Items.Clear();
 
 					//Add "Add to Previous" if there's a previous and it still exists and this texture's not in it
 					if (!String.IsNullOrEmpty(m_collection_added_to)) {
 						Editor.TextureCollection collection = GetTextureCollection(m_collection_added_to);
 						if ((collection != null) && !collection.Contains(selected_texture)) {
-							m_texture_context_menu.MenuItems.Add(new MenuItem("Add to '" + EscapeAmpersands(m_collection_added_to) + "'", menuItem_AddToPreviousCollection_Click));
+							m_texture_context_menu.Items.Add(new ToolStripMenuItem("Add to '" + EscapeAmpersands(m_collection_added_to) + "'", null, menuItem_AddToPreviousCollection_Click));
 						}
 					}
 
 					//Add "Add to Collection" if there are collections that this texture isn't already in
-					MenuItem menuItem_Add = new MenuItem("Add to Collection");
+					ToolStripMenuItem menuItem_Add = new ToolStripMenuItem("Add to Collection");
 					foreach (Editor.TextureCollection collection in editor.TextureCollections) {
 						if (!collection.Contains(selected_texture)) {
-							menuItem_Add.MenuItems.Add(EscapeAmpersands(collection.Name), menuItem_AddToCollection_Click);
+							menuItem_Add.DropDownItems.Add(EscapeAmpersands(collection.Name), null, menuItem_AddToCollection_Click);
 						}
 					}
-					if (menuItem_Add.MenuItems.Count > 0) {
-						m_texture_context_menu.MenuItems.Add(menuItem_Add);
+					if (menuItem_Add.DropDownItems.Count > 0) {
+						m_texture_context_menu.Items.Add(menuItem_Add);
 					}
 
 					//Add "Remove from Collection" if there's a selected collection and it contails the selected texture
 					if (comboBox_TextureCollection.SelectedIndex > -1) {
 						Editor.TextureCollection collection = GetSelectedTextureCollection();
 						if (collection.Contains(selected_texture)) {
-							m_texture_context_menu.MenuItems.Add(new MenuItem("Remove from Collection", menuItem_DeleteFromCollection_Click));
+							m_texture_context_menu.Items.Add(new ToolStripMenuItem("Remove from Collection", null, menuItem_DeleteFromCollection_Click));
 						}
 					}
 
 					//If there are no items, add one
-					if (m_texture_context_menu.MenuItems.Count == 0) {
-						MenuItem empty_item = new MenuItem("All texture collections already contain this texture");
+					if (m_texture_context_menu.Items.Count == 0) {
+						ToolStripMenuItem empty_item = new ToolStripMenuItem("All texture collections already contain this texture");
 						empty_item.Enabled = false;
-						m_texture_context_menu.MenuItems.Add(empty_item);
+						m_texture_context_menu.Items.Add(empty_item);
 					}
 
 					//Show the menu
@@ -475,7 +475,7 @@ namespace OverloadLevelEditor
 				ListViewItem lvi = listview_Textures.SelectedItems[0];
 				System.Diagnostics.Debug.Assert(lvi != null);
 
-				Editor.TextureCollection collection = editor.TextureCollections.Find(c => EscapeAmpersands(c.Name) == ((MenuItem)sender).Text);
+				Editor.TextureCollection collection = editor.TextureCollections.Find(c => EscapeAmpersands(c.Name) == ((ToolStripMenuItem)sender).Text);
 				collection.AddTexture(lvi.Text);
 				m_collection_added_to = collection.Name;
 			}

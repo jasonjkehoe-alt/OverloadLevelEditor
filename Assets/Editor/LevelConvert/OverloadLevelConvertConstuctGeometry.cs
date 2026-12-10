@@ -1430,6 +1430,20 @@ public partial class OverloadLevelConverter
 					var submeshBuilderLavaCollision = ((level_triangle.m_geom_type != MeshBuilder.GeometryType.Portal) && (convertState.BuilderLavaCollisionsByChunk[chunk_index] != null)) ? convertState.BuilderLavaCollisionsByChunk[chunk_index].GetSubmeshBuilder(level_triangle.m_submesh_index, level_triangle.m_geom_type) : null;
 					var submeshBuilderChunks = ((level_triangle.m_geom_type != MeshBuilder.GeometryType.Portal) || debugAddPortalsToRenderGeometry) ? convertState.BuilderGeometryByChunk[chunk_index].GetSubmeshBuilder(level_triangle.m_submesh_index, level_triangle.m_geom_type) : null;
 
+					// If the segment side uses transparent1 (used for invisible room guide bounds), do not generate collision or visual chunk polygons
+					if (level_triangle.m_from_segment >= 0 && level_triangle.m_from_segment < convertState.OverloadLevelData.segment.Length) {
+						var seg = convertState.OverloadLevelData.segment[level_triangle.m_from_segment];
+						if (level_triangle.m_from_side >= 0 && level_triangle.m_from_side < seg.side.Length) {
+							if (string.Equals(seg.side[level_triangle.m_from_side].tex_name, "transparent1", StringComparison.OrdinalIgnoreCase)) {
+								submeshBuilderCollision = null;
+								if (!seg.side[level_triangle.m_from_side].is_lava) {
+									submeshBuilderLavaCollision = null;
+								}
+								submeshBuilderChunks = null;
+							}
+						}
+					}
+
 					var fvt = new MeshBuilder.FaceVertex[3];
 
 					for (uint vertIndex = 0; vertIndex < 3; ++vertIndex) {

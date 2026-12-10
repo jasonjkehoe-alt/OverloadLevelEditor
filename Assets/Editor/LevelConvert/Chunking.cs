@@ -348,6 +348,44 @@ namespace OverloadLevelEditor
 				}
 			}
 
+			// Ensure each disconnected decal-bearing room wafer segment gets its own chunk
+			// so per-room DMesh MeshRenderers have room-local bounds.center for Unity
+			// ReflectionProbe box projection and per-object Point Light selection.
+			foreach (int segnum in level.EnumerateAliveSegmentIndices()) {
+				if (m_num_chunks >= 480) {
+					break;
+				}
+				Segment seg = level.segment[segnum];
+				bool isDisconnected = true;
+				for (int s = 0; s < 6; s++) {
+					if (seg.neighbor[s] != -1) {
+						isDisconnected = false;
+						break;
+					}
+				}
+				if (!isDisconnected) {
+					continue;
+				}
+				bool hasDecal = false;
+				for (int s = 0; s < 6 && !hasDecal; s++) {
+					if (seg.side[s] != null && seg.side[s].decal != null) {
+						for (int d = 0; d < seg.side[s].decal.Length; d++) {
+							if (seg.side[s].decal[d] != null && !string.IsNullOrEmpty(seg.side[s].decal[d].mesh_name)) {
+								hasDecal = true;
+								break;
+							}
+						}
+					}
+				}
+				if (hasDecal && m_chunk_size[seg.m_chunk_num] > 1) {
+					int old_chunk = seg.m_chunk_num;
+					int new_chunk = m_num_chunks++;
+					seg.m_chunk_num = new_chunk;
+					m_chunk_size[old_chunk]--;
+					m_chunk_size[new_chunk]++;
+				}
+			}
+
 			// Compact the chunks array
 			int[] map_old_chunk_to_compact_chunk = new int[m_num_chunks];
 			int compact_chunk_count = 0;
