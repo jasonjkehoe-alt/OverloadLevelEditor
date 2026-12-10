@@ -82,93 +82,116 @@ namespace OverloadLevelEditor
 
 		private void gl_custom_Load(object sender, EventArgs e)
 		{
-			m_gl_loaded = true;
+			try {
+				// Initialize FontStash with a 512x512 texture cache
+				m_font_stash = new FontStash( 512, 512 );
+				string fonts_folder = System.Environment.GetFolderPath( System.Environment.SpecialFolder.Fonts );
+				string font_path = System.IO.Path.Combine( fonts_folder, "arial.ttf" );
+				if (!System.IO.File.Exists(font_path)) {
+					// Fallback to simpler font or ignore
+				}
+				m_font_stash_font_id = m_font_stash.AddFont( font_path );
+			} catch (Exception ex) {
+				System.IO.File.AppendAllText("viewport_init_error.txt", ex.ToString());
+			}
 
-			// Initialize FontStash with a 512x512 texture cache
-			m_font_stash = new FontStash( 512, 512 );
-			string fonts_folder = System.Environment.GetFolderPath( System.Environment.SpecialFolder.Fonts );
-			m_font_stash_font_id = m_font_stash.AddFont( System.IO.Path.Combine( fonts_folder, "arial.ttf" ) );
-
-			UpdateBGColor(editor.m_bg_color);
-			UpdateClearColor();
-			BuildGridGeometry(editor.m_grid_lines, editor.m_grid_spacing);
-			BuildDefaults();
-			CreateDefaultLight();
-			SetupViewport();
+			try {
+				UpdateBGColor(editor.m_bg_color);
+				UpdateClearColor();
+				BuildGridGeometry(editor.m_grid_lines, editor.m_grid_spacing);
+				BuildDefaults();
+				CreateDefaultLight();
+				SetupViewport();
+				
+				m_gl_loaded = true;
+			} catch (Exception ex) {
+				System.IO.File.AppendAllText("viewport_critical_error.txt", ex.ToString());
+			}
 		}
 
 		private void gl_custom_Paint(object sender, PaintEventArgs e)
 		{
-			// Don't try to draw until the control has loaded
-			if (!m_gl_loaded) {
-				return;
+			try {
+				// Don't try to draw until the control has loaded
+				if (!m_gl_loaded) {
+					return;
+				}
+
+				gl_custom.MakeCurrent();
+
+				GL.ClearColor(C_bg);
+				GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+				GL.BlendFunc(BlendingFactorSrc.SrcAlpha, BlendingFactorDest.OneMinusSrcAlpha);
+				GL.Enable(EnableCap.Blend);
+				
+				// Use all of the glControl painting area
+				GL.Viewport(0, 0, (int)m_control_sz.X, (int)m_control_sz.Y);
+				
+				switch (m_view_type) {
+					case ViewType.RIGHT:
+					case ViewType.TOP:
+					case ViewType.FRONT:
+						// Rotation for the orthographic view is done in DrawObjects
+						GL.MatrixMode(MatrixMode.Projection);
+						GL.LoadIdentity();
+						
+						m_persp_mat = Matrix4.CreateOrthographic(m_control_sz.X * m_proj_scale, m_control_sz.Y * m_proj_scale, -999f, 999f);
+						GL.LoadMatrix(ref m_persp_mat);
+
+						m_cam_mat = Matrix4.CreateTranslation(-m_proj_offset);
+						GL.MatrixMode(MatrixMode.Modelview);
+						GL.LoadMatrix(ref m_cam_mat);
+						break;
+					case ViewType.PERSP:
+						// Perspective mode
+						GL.MatrixMode(MatrixMode.Projection);
+						GL.LoadIdentity();
+						m_persp_mat = Matrix4.CreatePerspectiveFieldOfView(Utility.RAD_90 * (float)editor.m_view_persp_fov / 90f, m_control_sz.X / m_control_sz.Y, 0.3f, 2000f);
+						GL.LoadMatrix(ref m_persp_mat);
+						
+						m_cam_pos = m_proj_offset + Vector3.Transform(Vector3.UnitZ * m_cam_distance, Matrix4.CreateRotationX(m_cam_angles.X) * Matrix4.CreateRotationY(m_cam_angles.Y));
+						m_cam_mat = Matrix4.LookAt(m_cam_pos, m_proj_offset, Vector3.UnitY);
+
+						GL.MatrixMode(MatrixMode.Modelview);
+						GL.LoadMatrix(ref m_cam_mat);
+						break;
+				}
+				
+				// Make everything appear left-handed like Unity (instead of right-handed that OpenGL is by default)
+				GL.Scale(1f, 1f, -1f);
+						
+				DrawGrid();
+				DrawLevel();
+				Draw3DTextItems();
+
+				// Mouse drag outline
+				if (m_draw_mouse_drag) {
+					DrawMouseDrag();
+				}
+
+				// 2D Screenspace Text
+				GL.MatrixMode( MatrixMode.Projection );
+				GL.LoadIdentity();
+				GL.Ortho( 0, (int)m_control_sz.X, 0, (int)m_control_sz.Y, -1, 1 );
+				GL.MatrixMode( MatrixMode.Modelview );
+				GL.LoadIdentity();
+				DrawScreenSpaceTextItems();
+
+				gl_custom.SwapBuffers();
+
+				if( m_render_update_callback  != null ) {
+					m_render_update_callback( this );
+				}
+			} catch (Exception ex) {
+				// Fallback drawing to show error
+				try {
+					System.IO.File.AppendAllText("viewport_error.txt", DateTime.Now + ": " + ex.ToString() + "\n\n");
+					Graphics g = gl_custom.CreateGraphics();
+					g.Clear(Color.Black);
+					g.DrawString("Viewport Error: " + ex.Message, new Font("Arial", 10), Brushes.Red, 10, 10);
+					g.DrawString("See viewport_error.txt", new Font("Arial", 8), Brushes.White, 10, 30);
+				} catch {}
 			}
-
-			gl_custom.MakeCurrent();
-
-			GL.ClearColor(C_bg);
-			GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
-			GL.BlendFunc(BlendingFactorSrc.SrcAlpha, BlendingFactorDest.OneMinusSrcAlpha);
-			GL.Enable(EnableCap.Blend);
-			
-			// Use all of the glControl painting area
-			GL.Viewport(0, 0, (int)m_control_sz.X, (int)m_control_sz.Y);
-			
-			switch (m_view_type) {
-				case ViewType.RIGHT:
-				case ViewType.TOP:
-				case ViewType.FRONT:
-					// Rotation for the orthographic view is done in DrawObjects
-					GL.MatrixMode(MatrixMode.Projection);
-					GL.LoadIdentity();
-					
-					m_persp_mat = Matrix4.CreateOrthographic(m_control_sz.X * m_proj_scale, m_control_sz.Y * m_proj_scale, -999f, 999f);
-					GL.LoadMatrix(ref m_persp_mat);
-
-					m_cam_mat = Matrix4.CreateTranslation(-m_proj_offset);
-					GL.MatrixMode(MatrixMode.Modelview);
-					GL.LoadMatrix(ref m_cam_mat);
-					break;
-				case ViewType.PERSP:
-					// Perspective mode
-					GL.MatrixMode(MatrixMode.Projection);
-					GL.LoadIdentity();
-					m_persp_mat = Matrix4.CreatePerspectiveFieldOfView(Utility.RAD_90 * (float)editor.m_view_persp_fov / 90f, m_control_sz.X / m_control_sz.Y, 0.3f, 2000f);
-					GL.LoadMatrix(ref m_persp_mat);
-					
-					m_cam_pos = m_proj_offset + Vector3.Transform(Vector3.UnitZ * m_cam_distance, Matrix4.CreateRotationX(m_cam_angles.X) * Matrix4.CreateRotationY(m_cam_angles.Y));
-					m_cam_mat = Matrix4.LookAt(m_cam_pos, m_proj_offset, Vector3.UnitY);
-
-					GL.MatrixMode(MatrixMode.Modelview);
-					GL.LoadMatrix(ref m_cam_mat);
-					break;
-			}
-			
-			// Make everything appear left-handed like Unity (instead of right-handed that OpenGL is by default)
-			GL.Scale(1f, 1f, -1f);
-					
-			DrawGrid();
-			DrawLevel();
-			Draw3DTextItems();
-
-			// Mouse drag outline
-			if (m_draw_mouse_drag) {
-				DrawMouseDrag();
-			}
-
-			// 2D Screenspace Text
-			GL.MatrixMode( MatrixMode.Projection );
-			GL.LoadIdentity();
-			GL.Ortho( 0, (int)m_control_sz.X, 0, (int)m_control_sz.Y, -1, 1 );
-			GL.MatrixMode( MatrixMode.Modelview );
-			GL.LoadIdentity();
-			DrawScreenSpaceTextItems();
-
-			gl_custom.SwapBuffers();
-
-			if( m_render_update_callback  != null ) {
-				m_render_update_callback( this );
-         }
 		}
 
 		public int m_resize_count = 0;

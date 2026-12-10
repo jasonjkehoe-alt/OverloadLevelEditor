@@ -414,6 +414,8 @@ namespace OverloadLevelEditor
 
 		public void DrawScreenSpaceTextItems()
 		{
+			if (m_font_stash == null) return;
+
 			GL.Disable( EnableCap.DepthTest );
 			GL.Disable( EnableCap.Lighting );
 			GL.Enable( EnableCap.Texture2D );

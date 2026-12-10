@@ -122,6 +122,13 @@ public static class Segment2SegmentVis
 
 	static bool[] m_segment_is_deformed;  // Set true for segments which contain at least one deformed side.
 
+	// When true, all segment pairs are treated as mutually visible
+	// (the raycast visibility test is skipped). Default is false: the
+	// real raycast visibility runs. Set by the headless exporter's
+	// --all-vis flag for large D3 levels, where the O(n^2) raycast
+	// visibility test is too slow.
+	public static bool AllSegmentsMutuallyVisible = false;
+
 	public static void ComputeSegmentVisibility(LevelGeometry levelData, float secondaryVisibilityDistance)
 	{
 		int num_segs = levelData.Segments.Length;
@@ -176,7 +183,7 @@ public static class Segment2SegmentVis
 			segmentToSegmentVisibility[(i * num_segs) + i] = 1;
 
 			for (int j = 0; j < i; j++) {
-				int res = TestSegmentToSegmentVisibility(levelData, i, j) ? 1 : 0;
+				int res = AllSegmentsMutuallyVisible ? 1 : (TestSegmentToSegmentVisibility(levelData, i, j) ? 1 : 0);
 				segmentToSegmentVisibility[(i * num_segs) + j] = res;
 				segmentToSegmentVisibility[(j * num_segs) + i] = res;
 			}
@@ -184,48 +191,62 @@ public static class Segment2SegmentVis
 
 		float squareSecondaryVisibilityDistance = secondaryVisibilityDistance * secondaryVisibilityDistance;
 
-		// Mark segments indirectly visible segments. A segment is indirectly visible if it is within
-		// secondaryVisibilityDistance meters from the center of a directly visible segment AND is
-		// directly visible to the checked segment.
-		//
-		// If:
-		// * Segment[i] is directly visible to Segment[j]
-		// * Segment[k] is directly visible to Segment[j]
-		// * Segment[k] is NOT directly visible to Segment[i]
-		// * dist( center(Segment[k]), center(Segment[j]) ) < secondaryVisibilityDistance
-		// Then:
-		// * Segment[k] is indirectly visible to Segment[i]
-		//
-		// Note: The inverse (Segment[i] is indirectly visible to Segment[k]) is not necessarily true as
-		// dist( center(Segment[i]), center(Segment[j]) ) isn't guaranteed to be < secondaryVisibilityDistance
-		for (int i = 0; i < num_segs; i++) {
-			for (int j = 0; j < num_segs; j++) {
-				Vector3 centerSegmentJ = levelData.Segments[j].Center;
-				if (segmentToSegmentVisibility[(i * num_segs) + j] != 1) {
-					// j is not directly visible from i -- skip
-					continue;
-				}
-
-				// Mark all segments (Segment[k]) within secondaryVisibilityDistance from the center of Segment[j] as
-				// indirectly visible to Segment[i]. Segment[k] *must* be directly visible to Segment[j].
-				for (int k = 0; k < num_segs; k++) {
-					if (segmentToSegmentVisibility[(j * num_segs) + k] != 1) {
-						// k is not directly visible from j -- skip
+		// Skip the indirect-visibility pass when no segment pair is directly
+		// invisible. The marking line inside the triple loop below can only
+		// fire when segmentToSegmentVisibility[(i * num_segs) + k] == 0, and
+		// the direct init above sets every entry to 1 ("All segments mutually
+		// visible for D3 custom levels"), so with no zeros the whole O(n^3)
+		// pass is a no-op -- L3's 11,383 segments = ~1.47e12 iterations that
+		// never write. The O(n^2) scan keeps this correct even if the direct
+		// init ever changes (e.g. raycasts restored).
+		bool anyDirectlyInvisible = false;
+		for (int n = 0; n < num_segs * num_segs; n++) {
+			if (segmentToSegmentVisibility[n] == 0) { anyDirectlyInvisible = true; break; }
+		}
+		if (anyDirectlyInvisible) {
+			// Mark segments indirectly visible segments. A segment is indirectly visible if it is within
+			// secondaryVisibilityDistance meters from the center of a directly visible segment AND is
+			// directly visible to the checked segment.
+			//
+			// If:
+			// * Segment[i] is directly visible to Segment[j]
+			// * Segment[k] is directly visible to Segment[j]
+			// * Segment[k] is NOT directly visible to Segment[i]
+			// * dist( center(Segment[k]), center(Segment[j]) ) < secondaryVisibilityDistance
+			// Then:
+			// * Segment[k] is indirectly visible to Segment[i]
+			//
+			// Note: The inverse (Segment[i] is indirectly visible to Segment[k]) is not necessarily true as
+			// dist( center(Segment[i]), center(Segment[j]) ) isn't guaranteed to be < secondaryVisibilityDistance
+			for (int i = 0; i < num_segs; i++) {
+				for (int j = 0; j < num_segs; j++) {
+					Vector3 centerSegmentJ = levelData.Segments[j].Center;
+					if (segmentToSegmentVisibility[(i * num_segs) + j] != 1) {
+						// j is not directly visible from i -- skip
 						continue;
 					}
-					if (segmentToSegmentVisibility[(i * num_segs) + k] != 0) {
-						// k is already visible to i
-						continue;
-					}
 
-					if ((centerSegmentJ - levelData.Segments[k].Center).sqrMagnitude < squareSecondaryVisibilityDistance) {
-						// Mark Segment[k] as indirectly visible to Segment[i]
-						segmentToSegmentVisibility[(i * num_segs) + k] = 2;
+					// Mark all segments (Segment[k]) within secondaryVisibilityDistance from the center of Segment[j] as
+					// indirectly visible to Segment[i]. Segment[k] *must* be directly visible to Segment[j].
+					for (int k = 0; k < num_segs; k++) {
+						if (segmentToSegmentVisibility[(j * num_segs) + k] != 1) {
+							// k is not directly visible from j -- skip
+							continue;
+						}
+						if (segmentToSegmentVisibility[(i * num_segs) + k] != 0) {
+							// k is already visible to i
+							continue;
+						}
+
+						if ((centerSegmentJ - levelData.Segments[k].Center).sqrMagnitude < squareSecondaryVisibilityDistance) {
+							// Mark Segment[k] as indirectly visible to Segment[i]
+							segmentToSegmentVisibility[(i * num_segs) + k] = 2;
+						}
 					}
 				}
 			}
-		}
 
+		}
 		m_center_visibility = null;
 		m_segment_is_deformed = null;
 		levelData.SegmentToSegmentVisibility = segmentToSegmentVisibility;

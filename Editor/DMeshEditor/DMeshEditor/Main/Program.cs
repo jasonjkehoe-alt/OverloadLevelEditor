@@ -16,6 +16,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
+using System.IO;
+using System.Diagnostics;
 
 namespace OverloadLevelEditor
 {
@@ -41,9 +43,45 @@ namespace OverloadLevelEditor
                 throw new Exception("Invalid command line argument");
             }
 
+            
+            // Fix UI scaling issues
+            Application.SetHighDpiMode(HighDpiMode.SystemAware);
+            
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new Editor());
+
+            // Redirect console
+            try {
+                FileStream fs = new FileStream("dmesh_debug_log.txt", FileMode.Create);
+                StreamWriter sw = new StreamWriter(fs);
+                sw.AutoFlush = true;
+                Console.SetOut(sw);
+                Console.SetError(sw);
+            } catch {}
+
+            AppDomain.CurrentDomain.UnhandledException += (s, e) => {
+                LogException(e.ExceptionObject as Exception, "AppDomain.UnhandledException");
+            };
+
+            Application.ThreadException += (s, e) => {
+                 LogException(e.Exception, "Application.ThreadException");
+            };
+
+            try {
+                Application.Run(new Editor());
+            } catch (Exception ex) {
+                 LogException(ex, "Main Loop Exception");
+                 MessageBox.Show("Fatal DMesh Error: " + ex.ToString());
+            }
+        }
+
+        static void LogException(Exception ex, string source) {
+            if (ex == null) return;
+            string msg = $"[{DateTime.Now}] {source}: {ex.ToString()}\n";
+            try {
+                Console.WriteLine(msg);
+                File.AppendAllText("dmesh_crash_log.txt", msg);
+            } catch {}
         }
     }
 }

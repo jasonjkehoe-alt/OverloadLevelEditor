@@ -487,7 +487,7 @@ namespace OverloadLevelEditor
 			// 
 			// panel_grid
 			// 
-			this.panel_grid.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.panel_grid.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left)));
 			this.panel_grid.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
 			this.panel_grid.Controls.Add(this.slider_grid_width);
 			this.panel_grid.Controls.Add(this.slider_grid_snap);
@@ -1807,7 +1807,7 @@ namespace OverloadLevelEditor
 			// 
 			// panel_view
 			// 
-			this.panel_view.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Left)));
+			this.panel_view.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left)));
 			this.panel_view.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
 			this.panel_view.Controls.Add(this.label_lighting);
 			this.panel_view.Controls.Add(this.label_gimbal);
@@ -2427,6 +2427,7 @@ namespace OverloadLevelEditor
 			// 
 			this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
 			this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
+			this.AutoScroll = true; // Fix for UI scaling/cutoff
 			this.ClientSize = new System.Drawing.Size(1466, 1047);
 			this.Controls.Add(this.button_bisect_poly);
 			this.Controls.Add(this.slider_bevel_width);
