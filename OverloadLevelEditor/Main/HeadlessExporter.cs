@@ -35,7 +35,7 @@ namespace OverloadLevelEditor
             return AppDomain.CurrentDomain.BaseDirectory;
         }
 
-        public static bool Export(string inputLevelPath, string outputPath, string editorRoot, string customTexDir, bool createMission, bool allVis = false)
+        public static bool Export(string inputLevelPath, string outputPath, string editorRoot, string customTexDir, bool createMission, bool allVis = false, int sparseVisThreshold = 0)
         {
             if (!File.Exists(inputLevelPath))
             {
@@ -74,6 +74,7 @@ namespace OverloadLevelEditor
             Console.WriteLine($"Editor Root:  {editorRoot}");
             Console.WriteLine($"Textures Dir: {(string.IsNullOrEmpty(customTexDir) ? "(None)" : customTexDir)}");
             Console.WriteLine($"All-Vis: {(allVis ? "ON (all segments mutually visible)" : "OFF (raycast visibility)")}");
+            Console.WriteLine($"Sparse-Vis-Threshold: {(sparseVisThreshold > 0 ? sparseVisThreshold.ToString() : "OFF (dense visibility table)")}");
 
             OverloadLevelExport.SceneBroker.CustomTexturesDir = customTexDir;
 
@@ -81,6 +82,7 @@ namespace OverloadLevelEditor
             // pair as mutually visible (the old D3 behaviour); the default is
             // the real raycast visibility test.
             Segment2SegmentVis.AllSegmentsMutuallyVisible = allVis;
+            Segment2SegmentVis.SparseVisibilityThreshold = sparseVisThreshold;
 
             var sw = Stopwatch.StartNew();
             OverloadLevelExport.LevelType exportType = OverloadLevelExport.LevelType.SinglePlayer;

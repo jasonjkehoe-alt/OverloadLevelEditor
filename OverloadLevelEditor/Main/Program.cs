@@ -44,6 +44,7 @@ namespace OverloadLevelEditor
             bool exportMission = false;
             string dumpDoorBounds = null;
             bool allVis = false;
+            int sparseVisThreshold = 0;
 
             OptionSet options = new OptionSet()
                 .Add("datadir=", "Specifies the working folder for file operations", option => m_datadir = option)
@@ -58,6 +59,7 @@ namespace OverloadLevelEditor
                 .Add("textures-dir=", "Directory containing custom PNG textures", option => exportTexDir = option)
                 .Add("mission", "Also export companion .mission file", option => exportMission = option != null)
                 .Add("all-vis", "Treat all segments as mutually visible (skip raycast visibility; for large D3 levels)", option => allVis = option != null)
+                .Add("sparse-vis-threshold=", "Above N segments write an empty visibility table (OLMod runtime rebuilds it sparsely from segment centres)", option => sparseVisThreshold = int.Parse(option))
                 .Add("dump-door-bounds=", "Diagnostic: write door prefab bounds to file (requires --gamedir)", option => dumpDoorBounds = option);
 
             try
@@ -80,7 +82,7 @@ namespace OverloadLevelEditor
             if (!string.IsNullOrEmpty(exportInput))
             {
                 AttachConsole(ATTACH_PARENT_PROCESS);
-                bool ok = HeadlessExporter.Export(exportInput, exportOutput, exportRoot, exportTexDir, exportMission, allVis);
+                bool ok = HeadlessExporter.Export(exportInput, exportOutput, exportRoot, exportTexDir, exportMission, allVis, sparseVisThreshold);
                 Environment.Exit(ok ? 0 : 1);
                 return;
             }

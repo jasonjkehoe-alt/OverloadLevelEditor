@@ -1,4 +1,4 @@
-﻿/*
+/*
 THE COMPUTER CODE CONTAINED HEREIN IS THE SOLE PROPERTY OF REVIVAL
 PRODUCTIONS, LLC ("REVIVAL").  REVIVAL, IN DISTRIBUTING THE CODE TO
 END-USERS, AND SUBJECT TO ALL OF THE TERMS AND CONDITIONS HEREIN, GRANTS A
@@ -89,8 +89,14 @@ namespace OverloadLevelEditor
 		public const float DEF_SEG_SZ = 4f;
 		public const float DEF_SEG_SZH = DEF_SEG_SZ / 2f;
 
-		public const int MAX_SEGMENTS = 16384;
-		public const int MAX_VERTICES = MAX_SEGMENTS * 4; // 2048 * 4 = 8192 - All segments share at least 4 verts, making this is a reasonable limit
+		// Raised 16384 -> 32768 (Dec 17 2026, D3 campaign breadth):
+		// converted D3 levels reach 28,694 segments (L12). Every use
+		// is an int loop/array size; the .sp format and game segment
+		// indices are int32, so this cap was editor-only. 32768 keeps
+		// segment indices inside signed-short range for any legacy
+		// 16-bit consumer.
+		public const int MAX_SEGMENTS = 32768;
+		public const int MAX_VERTICES = MAX_SEGMENTS * 8; // segments share verts (measured ~2.4-3.1 verts/seg on converted D3 levels); 8/seg is the unshared worst case
 		public const int MAX_ENTITIES = 4096; // Unrelated to other level elements
 
 		public Segment[] segment = new Segment[MAX_SEGMENTS];

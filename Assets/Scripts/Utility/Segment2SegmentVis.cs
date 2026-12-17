@@ -1,4 +1,4 @@
-﻿/*
+/*
 THE COMPUTER CODE CONTAINED HEREIN IS THE SOLE PROPERTY OF REVIVAL
 PRODUCTIONS, LLC ("REVIVAL").  REVIVAL, IN DISTRIBUTING THE CODE TO
 END-USERS, AND SUBJECT TO ALL OF THE TERMS AND CONDITIONS HEREIN, GRANTS A
@@ -129,9 +129,33 @@ public static class Segment2SegmentVis
 	// visibility test is too slow.
 	public static bool AllSegmentsMutuallyVisible = false;
 
+	// When > 0 and the level has more segments than this, write an
+	// EMPTY SegmentToSegmentVisibility array instead of the dense
+	// int[num_segs * num_segs] table (Dec 17 2026, D3 campaign
+	// breadth). The dense table is 4*N^2 bytes -- 209 MB at 7,227
+	// segments, 3.3 GB at 28,694 -- and dominates .sp size and
+	// export time. The shipped D3 visibility semantics are exactly
+	// "segment centres within 45 m" (all-visible table plus the
+	// converter's 45 m patch, measured pair-for-pair on L1/L2), so
+	// the OLMod runtime rebuilds the identical table sparsely from
+	// segment centres at load (SparseSegmentVisibility). An empty
+	// (non-null) array is the marker: null would make the game
+	// recompute raycast visibility at load. Set by the headless
+	// exporter's --sparse-vis-threshold=N flag. Default 0 = off
+	// (stock dense behaviour for normal/custom levels).
+	public static int SparseVisibilityThreshold = 0;
+
 	public static void ComputeSegmentVisibility(LevelGeometry levelData, float secondaryVisibilityDistance)
 	{
 		int num_segs = levelData.Segments.Length;
+		if (SparseVisibilityThreshold > 0 && num_segs > SparseVisibilityThreshold) {
+			// Sparse marker (see SparseVisibilityThreshold): the
+			// runtime rebuilds the identical 45 m centre-distance
+			// table from segment centres; do not allocate or
+			// serialize the dense N^2 table.
+			levelData.SegmentToSegmentVisibility = new int[0];
+			return;
+		}
 		int[] segmentToSegmentVisibility = new int[num_segs * num_segs];
 		m_segment_is_deformed = new bool[num_segs];
 
